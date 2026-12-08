@@ -1,0 +1,37 @@
+name: MH 46
+family: Martin Hepperle
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-10, 20]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [0, 6]    # graus
+  cl_0: 0.18
+  cl_alpha: 5.82              # 1/rad
+  cl_max: 1.08
+  alpha_cl_max: 10.5
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo MH46.csv.
+  Entre -1.5° e 0.0° ocorre um salto de transição laminar-turbulenta (Cl passa de
+  -0.073 para 0.178), seguido por uma região altamente linear em [0°, 6°] com
+  inclinação cl_alpha = 5.82 1/rad (R² = 0.99995; caso se considere [-4°, 6°], a
+  inclinação média é de 6.40 1/rad).
+  O estol ocorre de forma gradual após α = 10.5° (Cl_max = 1.079).
+  Atenção: o passo de α apresenta lacunas nos pontos -7.5°, -7.0°, 14.0°, 14.5°,
+  15.0° e 15.5°, e a coluna de Cm não foi incluída no ficheiro CSV original.

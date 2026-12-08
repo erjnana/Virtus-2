@@ -1,0 +1,36 @@
+name: MH 201
+family: Martin Hepperle
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-10, 19]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [-2, 4]   # graus
+  cl_0: 0.41
+  cl_alpha: 6.04              # 1/rad
+  cl_max: 1.41
+  alpha_cl_max: 14.0
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo mh201.csv.
+  A curva apresenta elevada linearidade no intervalo [-2°, 4°] (cl_alpha = 6.04 1/rad,
+  R² = 0.99982; considerando [-4°, 4°], a inclinação média é de 6.12 1/rad, R² = 0.99973).
+  A partir de α = 4.5° ocorre uma perda progressiva da inclinação devido ao avanço gradual
+  da separação no extradorso, atingindo Cl_max = 1.415 em α = 14.0° com estol muito suave.
+  Atenção: o ficheiro termina em 19.0° (sem 19.5° e 20.0°), apresenta lacunas nos pontos
+  -8.0° e 8.5°, e a coluna de Cm não foi incluída no ficheiro CSV original.

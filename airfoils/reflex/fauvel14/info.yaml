@@ -1,0 +1,38 @@
+name: Fauvel 14%
+family: Charles Fauvel
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-10, 19]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [-4, 2]   # graus
+  cl_0: 0.04
+  cl_alpha: 5.86              # 1/rad
+  cl_max: 1.29
+  alpha_cl_max: 11.5
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo fauvel14.csv.
+  Por ser um perfil espesso (14%) em Re = 3.0e5, a curva apresenta comportamento não
+  linear devido ao deslocamento da transição laminar-turbulenta: no intervalo pré-transição
+  [-4°, 2°] a inclinação é de 5.86 1/rad (R² = 0.9985), enquanto após o salto entre 2.0°
+  e 3.0° (onde Cl passa de 0.242 para 0.463) a inclinação em [3°, 7°] sobe para 7.58 1/rad
+  (R² = 0.9995). O valor de cl_0 = 0.041 foi obtido por interpolação linear entre -1.0° e 0.5°.
+  O estol ocorre de forma gradual após α = 11.5° (Cl_max = 1.287).
+  Atenção: o ficheiro termina em 19.0° (sem 19.5° e 20.0°), apresenta lacunas de convergência
+  nos pontos -6.5°, -6.0°, -5.5°, -5.0°, -0.5° e 0.0°, e a coluna de Cm não consta no CSV.

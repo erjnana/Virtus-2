@@ -1,32 +1,38 @@
-name: eppler186
-family: EPPLER
+name: E186
+family: Eppler
 
 source:
   geometry: Airfoil Tools
   polars: XFOIL
 
-mach: 0.05
+mach: 0.00
 transition_model: free
 
 reynolds_available:
-  - 2.0e5
   - 3.0e5
-  - 4.0e5
-  - 5.0e5
 
-alpha_range: [-10, 20]
+alpha_range: [-9, 20]
 alpha_step: 0.5
 
 summary:
   reynolds: 3.0e5
-  alpha_range_linear: [0, 9]   # graus
-  cl_0: 0.1
-  cl_alpha: 5.73               # 1/rad
-  cl_max: 1.012
-  alpha_cl_max: 11.0
-  cm_0: 0.0043
+  alpha_range_linear: [0, 6]    # graus
+  cl_0: 0.09
+  cl_alpha: 5.85              # 1/rad
+  cl_max: 0.89
+  alpha_cl_max: 8.5
+  cm_0: null                  # não consta no arquivo CSV
 
 validation:
-  stall_model: trailing-edge stall / moderate
+  stall_model: gentle
 
-notes: 
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo E186.csv.
+  Entre -1.5° e 0.0° ocorre um salto acentuado de transição laminar-turbulenta
+  (Cl passa de -0.231 para 0.094), seguido por uma região altamente linear em
+  [0°, 6°] com inclinação cl_alpha = 5.85 1/rad (R² = 0.99997).
+  O pico de sustentação registado ocorre em α = 8.5° (Cl_max = 0.892), seguido por
+  uma queda gradual pós-estol até α = 14.0° (Cl = 0.674) e ligeira recuperação até 20.0°.
+  Atenção: o ficheiro inicia em -9.0° (sem -10.0° e -9.5°) e apresenta várias lacunas
+  de convergência do XFOIL nos pontos -7.0°, -5.5°, -5.0°, -2.5°, na região de estol
+  [9.0° a 11.5°], [12.5° a 13.5°] e [17.0° a 18.5°]; a coluna de Cm também não consta no CSV.

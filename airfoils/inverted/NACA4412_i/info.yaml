@@ -1,0 +1,37 @@
+name: NACA 4412 (inverted)
+family: NACA 4-digit
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-10, 20]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [-6, 2]   # graus
+  cl_0: -0.71
+  cl_alpha: 6.00              # 1/rad
+  cl_max: 0.48
+  alpha_cl_max: 20.0
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) para o perfil NACA 4412 invertido
+  (arquivo 4412inverted.csv). Por estar invertido, apresenta sustentação negativa em α = 0°
+  (cl_0 = -0.712) e atinge o pico de sustentação negativa (estol negativo) em α = -8.5°
+  com Cl_min = -1.544. No sentido positivo de α, apresenta linearidade consistente em
+  [-6°, 2°] (cl_alpha = 6.00 1/rad, R² = 0.9993), seguido de um estol local suave em
+  α = 10.0° (Cl = 0.319) e recuperação gradual pós-estol até Cl = 0.480 em α = 20.0°.
+  Atenção: o passo de α apresenta lacunas nos pontos -2.5°, 3.0°, 11.0° e 11.5°,
+  e a coluna de Cm não foi incluída no CSV original.

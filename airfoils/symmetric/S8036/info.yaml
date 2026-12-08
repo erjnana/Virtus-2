@@ -1,0 +1,37 @@
+name: S8036
+family: Selig
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-10, 20]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [-3, 3]   # graus
+  cl_0: 0.18
+  cl_alpha: 6.01              # 1/rad
+  cl_max: 1.25
+  alpha_cl_max: 17.5
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo S8036.csv.
+  A curva apresenta excelente linearidade no intervalo [-3°, 3°] (cl_alpha = 6.01 1/rad,
+  R² = 0.99990), seguido por um aumento da inclinação entre 3.5° e 6.5° devido à
+  transição da bolha laminar (onde Cl sobe de 0.494 em 3.0° para 1.002 em 6.5°).
+  Após α = 6.5° ocorre uma perda gradual da inclinação, mantendo crescimento contínuo
+  e muito suave até atingir Cl_max = 1.245 em α = 17.5°.
+  A malha de ângulos de ataque está completa de -10.0° a 20.0° (passo de 0.5°),
+  mas a coluna de Cm não foi incluída no ficheiro CSV original.

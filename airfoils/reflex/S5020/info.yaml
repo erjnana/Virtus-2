@@ -1,0 +1,36 @@
+name: S5020
+family: Selig
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-10, 20]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [-3, 5]   # graus
+  cl_0: 0.13
+  cl_alpha: 6.58              # 1/rad
+  cl_max: 1.16
+  alpha_cl_max: 10.5
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo S5020.csv.
+  A curva apresenta elevada linearidade no intervalo [-3°, 5°] (cl_alpha = 6.58 1/rad,
+  R² = 0.9988), com uma ligeira inflexão de transição entre 1.0° e 1.5° (onde Cl passa
+  de 0.227 para 0.324; considerando [1.5°, 6°], a inclinação local é de 6.08 1/rad).
+  O estol ocorre de forma gradual após α = 10.5° (Cl_max = 1.158).
+  Atenção: o passo de α apresenta lacunas nos pontos -6.5°, -4.5°, -1.5° e 18.0°,
+  e a coluna de Cm não foi incluída no ficheiro CSV original.

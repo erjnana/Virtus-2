@@ -1,0 +1,36 @@
+name: SD7062
+family: Selig-Donovan
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-10, 20]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [-4, 6]   # graus
+  cl_0: 0.45
+  cl_alpha: 6.18              # 1/rad
+  cl_max: 1.60
+  alpha_cl_max: 15.0
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo SD7062.csv.
+  A curva apresenta excelente linearidade em toda a faixa [-4°, 6°] com inclinação
+  cl_alpha = 6.18 1/rad (R² = 0.9998), apresentando apenas uma ligeira inflexão
+  de transição laminar-turbulenta entre 1.0° e 2.0°.
+  O estol ocorre de forma bastante gradual e sustentada após α = 15.0° (Cl_max = 1.604).
+  A malha de ângulos de ataque está completa de -10.0° a 20.0° (passo de 0.5°),
+  mas a coluna de Cm não foi incluída no ficheiro CSV original.

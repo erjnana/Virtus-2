@@ -1,0 +1,39 @@
+name: PW51
+family: Peter Wick
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-6.5, 20]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [0, 6]    # graus
+  cl_0: 0.12
+  cl_alpha: 6.03              # 1/rad
+  cl_max: 1.19
+  alpha_cl_max: 11.5
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo PW51.csv.
+  Entre -1.5° e 0.0° ocorre um pequeno salto de transição laminar-turbulenta
+  (Cl passa de -0.091 para 0.124), seguido por uma região altamente linear em
+  [0°, 6°] com inclinação cl_alpha = 6.03 1/rad (R² = 0.99999; caso se considere
+  [-4°, 6°], a inclinação média é de 6.40 1/rad).
+  O estol inicia-se de forma gradual após α = 11.5° (Cl_max = 1.188), apresentando
+  uma quebra mais pronunciada entre 14.0° e 16.0°.
+  Atenção: o ficheiro inicia em -6.5° (sem os pontos de -10.0° a -7.0°), apresenta
+  lacuna de convergência entre 16.5° e 18.5°, e a coluna de Cm não foi incluída no
+  ficheiro CSV original.

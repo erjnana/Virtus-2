@@ -1,32 +1,38 @@
-name: MH60
-family:
+name: MH 60
+family: Martin Hepperle
 
 source:
   geometry: Airfoil Tools
   polars: XFOIL
 
-mach: 0.05
+mach: 0.00
 transition_model: free
 
 reynolds_available:
-  - 2.0e5
   - 3.0e5
-  - 4.0e5
-  - 5.0e5
 
 alpha_range: [-10, 20]
 alpha_step: 0.5
 
 summary:
   reynolds: 3.0e5
-  alpha_range_linear: [0, 9]   # graus
+  alpha_range_linear: [0, 6]    # graus
   cl_0: 0.16
-  cl_alpha: 6.0165               # 1/rad
-  cl_max: 1.195
-  alpha_cl_max: 12.0
-  cm_0: -0.018
+  cl_alpha: 6.04              # 1/rad
+  cl_max: 1.19
+  alpha_cl_max: 11.0
+  cm_0: null                  # não consta no arquivo CSV
 
 validation:
-  stall_model: trailing-edge stall / moderate
+  stall_model: gentle
 
-notes: 
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo mh60.csv.
+  Entre -1.0° e 0.0° ocorre um pequeno salto de transição laminar-turbulenta
+  (Cl passa de -0.023 para 0.159), seguido por uma região altamente linear em
+  [0°, 6°] com inclinação cl_alpha = 6.04 1/rad (R² = 0.99998; caso se considere
+  [-4°, 6°], a inclinação média é de 6.55 1/rad).
+  O estol ocorre de forma gradual após α = 11.0° (Cl_max = 1.189), mantendo um
+  patamar elevado até cerca de 14.0° antes de uma queda mais acentuada em 16.5°.
+  Atenção: o passo de α apresenta lacunas nos pontos -7.0°, -6.0° e 19.0°,
+  e a coluna de Cm não foi incluída no arquivo CSV original.
