@@ -82,7 +82,7 @@ root_af = 'random'                 # Perfil da raiz da asa
 trans_af = 'root'                  # Perfil da seção do meio da asa (só com WING_SECTIONS = 2):
                                    #   'root' = igual ao da raiz (comportamento anterior) | 'random' | nome
 tip_af = 'random'                  # Perfil da ponta da asa
-eh_af = 'NACA0012'       # Perfil do EH
+eh_af = 'NACA4412_i_MOD2016'       # Perfil do EH
 ev_af = 'NACA0012'                 # Perfil do EV
 cn_af = 'random'                   # Perfil do canard (só usado na configuração "canard")
 
