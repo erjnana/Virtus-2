@@ -1,16 +1,3 @@
-
-import openmdao.api as om
-from prototype import *
-from simulator import *
-from individual import *
-from performance import *
-import os
-import sys
-from datetime import datetime
-
-from variables import *
-from airfoil_loader import LISTA_ASA, LISTA_EH
-
 """
 Programa principal do MDO.
 
@@ -19,18 +6,75 @@ Responsabilidades deste arquivo:
 - Definir o driver de otimização
 - Registrar variáveis, objetivo e restrições
 - Executar o processo de otimização
-
 """
+import os
+import sys
+from datetime import datetime
+import openmdao.api as om
+from individual import Individual, LAYOUT, ESCOLHAS
+from variables import *
+
+SEP = "=" * 175
+
+
+def print_log_header():
+    """Cabeçalho do log em texto: banner, perfis, valores iniciais, limites e restrições."""
+    print("\n\n" + SEP)
+    print("\n Simulação Realizada em:", datetime.now().strftime("%d/%m/%Y às %H:%M"))
+    print("\n" + SEP)
+    print(r""" ____ ____.__ __ ________
+
+\ \ / /|__|_______/ |_ __ __ ______ \_____ \
+\ Y / | \_ __ \ __\ | \/ ___/ / ____/
+\ / | || | \/| | | | /\___ \ / \
+\___/ |__||__| |__| |____//______/ \________|""",
+          "\n Bem-vindo ao MDO Virtus da Minerva Aerodesign!",
+          "\n Ver. 2.0.1 de 25/02/2026",
+          "\n Autores: Lucas A. da Rosa e Ana Luiza S. Duarte")
+    print("\n" + SEP)
+
+    print("\n ==== Configurações de Indivíduo ====",
+          "\n\n==== Configuração de projeto:", AIRCRAFT_CONFIG.upper(),
+          "| Empenagem:", TAIL_EFETIVA.upper(),
+          "| Seções da asa:", WING_SECTIONS,
+          "\n\n=== Perfil dos componentes ====\n")
+    for escolha in ESCOLHAS:
+        print(f"Perfil - {escolha.label}:", escolha.instrucao)
+
+    print("\n\n=== Variáveis de design: valor inicial e limites ====\n")
+    print(f"{'variável':<10}{'inicial':>12}{'mínimo':>12}{'máximo':>12}")
+    for name, bounds in DESIGN_VARIABLES.items():
+        print(f"{name:<10}{DEFAULT_VALUES[name]:>12}{bounds['lower']:>12}{bounds['upper']:>12}")
+
+    print("\n\n=== Restrições de Estabilidade ====\n",
+          "\n==== Estabilidade longitudinal:",
+          "\nVolume de cauda horizontal (vht): mínimo", vht_min, "- máximo", vht_max,
+          "(só com empenagem)",
+          "\nCm0: mínimo", cm0_min,
+          "\nCma: máximo", cma_max,
+          "\nÂngulo de trim (a_trim): mínimo", a_trim_min, "° - máximo", a_trim_max, "°",
+          "\nMargem estática (me): mínimo", me_min, "- máximo", me_max,
+          "\n\n==== Estabilidade direcional:",
+          "\nVolume de cauda vertical (vvt): mínimo", vvt_min, "- máximo", vvt_max,
+          "\nCnb: mínimo", cnb_min, "(só restringido sem empenagem)")
+    if LAYOUT.restricoes_sem_cauda:
+        print("Deflexão do elevon em alfa = 0: +/-", ELEVON_DEFL_MAX, "°")
+    print("\n" + SEP)
+
+    print("\n ==== Configurações do Otimizador ====",
+          "\n\n=== Configurações de otimização:",
+          "\nTamanho da população:", OPTIMIZER_POP_SIZE,
+          "\nNúmero máximo de gerações:", OPTIMIZER_MAX_GEN,
+          "\nParâmetro de penalização das restrições:", OPTIMIZER_PENALTY_PARAM,
+          "\nExpoente de penalização das restrições:", OPTIMIZER_PENALTY_EXP,
+          "\nDriver:", OPTIMIZER_DRIVER)
+    print("\n" + SEP)
+
 
 # =========================
 # CRIAÇÃO DO PROBLEMA
 # =========================
-
 prob = om.Problem()
-
-# =========================
-# SUBSISTEMA PRINCIPAL
-# =========================
 
 prob.model.add_subsystem(
     'individual_scorer',
@@ -38,214 +82,114 @@ prob.model.add_subsystem(
     promotes_inputs=INDIVIDUAL_INPUTS
 )
 
-# =========================
-# VALORES INICIAIS
-# =========================
-
-# Define os valores iniciais de cada variável de design
-# Esses valores são o "primeiro indivíduo" da população
+# Valores iniciais de cada variável de design ("primeiro indivíduo" da população)
 for var_name, default_value in DEFAULT_VALUES.items():
     prob.model.set_input_defaults(var_name, default_value)
 
-# Define os valores dos perfis (FORA do loop)
-prob.model.set_input_defaults('individual_scorer.idx_asa_root', 0.0)
-prob.model.set_input_defaults('individual_scorer.idx_asa_tip', 0.0)
-prob.model.set_input_defaults('individual_scorer.idx_eh', 0.0)
-prob.model.set_input_defaults('individual_scorer.idx_ev', 0.0)
-prob.model.set_input_defaults('individual_scorer.idx_cn', 0.0)
+# Valores iniciais dos índices de perfis
+for idx_name in ['idx_asa_root', 'idx_asa_trans', 'idx_asa_tip', 'idx_eh', 'idx_ev', 'idx_cn']:
+    prob.model.set_input_defaults(f'individual_scorer.{idx_name}', 0.0)
 
 # =========================
 # DRIVER DE OTIMIZAÇÃO
 # =========================
-
-# Driver baseado em Algoritmo Genético Diferencial
 prob.driver = om.DifferentialEvolutionDriver()
-
-# Mostra no log as variáveis de design a cada geração
-prob.driver.options['debug_print'] = ['desvars']
-
-# Tamanho da população
-prob.driver.options['pop_size'] = 40
-
-# Parâmetros de penalização das restrições
-prob.driver.options['penalty_parameter'] = 20.0
-prob.driver.options['penalty_exponent'] = 1.0
-
-# Execução paralela (MPI)
-prob.driver.options['run_parallel'] = False
-
-# Número máximo de gerações
-prob.driver.options['max_gen'] = 999
+prob.driver.options['debug_print'] = ['desvars']  # variáveis de design a cada geração
+prob.driver.options['pop_size'] = OPTIMIZER_POP_SIZE
+prob.driver.options['penalty_parameter'] = OPTIMIZER_PENALTY_PARAM
+prob.driver.options['penalty_exponent'] = OPTIMIZER_PENALTY_EXP
+prob.driver.options['run_parallel'] = False  # execução paralela (MPI)
+prob.driver.options['max_gen'] = OPTIMIZER_MAX_GEN
 
 # =========================
 # RECORDER (LOG DA OTIMIZAÇÃO)
 # =========================
-
-# Garante que a pasta de logs exista
 log_dir = "log/evolutions"
 os.makedirs(log_dir, exist_ok=True)
 
-# Timestamp no formato desejado: AAAA_MM_DD_HHMM
-start_time = datetime.now().strftime("%Y_%m_%d_%H%M")
+start_time = datetime.now().strftime("%Y_%m_%d_%H%M")  # AAAA_MM_DD_HHMM
+log_path = os.path.join(log_dir, f"{PROJECT_NAME}_{start_time}.db")
+log_path_txt = os.path.join(log_dir, f"{PROJECT_NAME}_{start_time}.txt")
 
-# nomedoprojeto_AAAA_MM_DD_HHMM.db
-log_filename = f"{PROJECT_NAME}_{start_time}.db"
-
-log_path = os.path.join(log_dir, log_filename)
-
-prob.driver.add_recorder(
-    om.SqliteRecorder(log_path)
-)
-
-# Define exatamente o que será salvo
+prob.driver.add_recorder(om.SqliteRecorder(log_path))
 prob.driver.recording_options['includes'] = ['*']
 prob.driver.recording_options['record_objectives'] = True
 prob.driver.recording_options['record_constraints'] = True
 prob.driver.recording_options['record_desvars'] = True
 
-# Arquivo de log em texto
-log_filename_txt = f"{PROJECT_NAME}_{start_time}.txt"
-log_path_txt = os.path.join(log_dir, log_filename_txt)
-
 # =========================
 # VARIÁVEIS DE DESIGN
 # =========================
+# Perfis: só entram na otimização quando estão como "random" em variables.py
+for escolha in ESCOLHAS:
+    if escolha.instrucao.lower() == "random":
+        prob.model.add_design_var(f'individual_scorer.{escolha.idx_name}',
+                                  lower=0, upper=len(escolha.lista) - 1)
 
-if root_af.lower() == "random":
-    prob.model.add_design_var('individual_scorer.idx_asa_root', lower=0, upper=len(LISTA_ASA)-1)
-
-if tip_af.lower() == "random":
-    prob.model.add_design_var('individual_scorer.idx_asa_tip', lower=0, upper=len(LISTA_ASA)-1)
-
-if eh_af.lower() == "random":
-    prob.model.add_design_var('individual_scorer.idx_eh', lower=0, upper=len(LISTA_EH)-1)
-
-if ev_af.lower() == "random":
-    prob.model.add_design_var('individual_scorer.idx_ev', lower=0, upper=len(LISTA_EV)-1)
-
-if cn_af.lower() == "random":
-    prob.model.add_design_var('individual_scorer.idx_cn', lower=0, upper=len(LISTA_EV)-1)
-
-# Aqui o MDO fica sabendo:
-# - quais variáveis ele pode mexer
-# - quais os limites físicos de cada uma
-# Os limites vêm TODOS do variables.py
 for var_name, bounds in DESIGN_VARIABLES.items():
-    prob.model.add_design_var(
-        var_name,
-        lower=bounds['lower'],
-        upper=bounds['upper']
-    )
+    prob.model.add_design_var(var_name, lower=bounds['lower'], upper=bounds['upper'])
 
 # =========================
 # FUNÇÃO OBJETIVO
 # =========================
-
-# O objetivo é maximizar o score do indivíduo
-# OpenMDAO sempre minimiza, então usamos scaler negativo
-prob.model.add_objective(
-    'individual_scorer.score',
-    scaler=-1.0
+# Maximizar o score. OpenMDAO sempre minimiza, então minimizamos -score.
+prob.model.add_subsystem(
+    'score_passthrough',
+    om.ExecComp('neg_score = -score'),
+    promotes_inputs=[('score', 'individual_scorer.score')],
+    promotes_outputs=['neg_score']
 )
+prob.model.add_objective('neg_score')
 
 # =========================
 # RESTRIÇÕES
 # =========================
+prob.model.add_constraint('individual_scorer.score', upper=200)
 
-# Relação de aspecto mínima da asa
-prob.model.add_constraint(
-    'individual_scorer.ar',
-    lower=5.0
-)
+# Razão de aspecto mínima da asa
+prob.model.add_constraint('individual_scorer.ar', lower=ar_min)
 
-# Relação de aspecto máxima do estabilizador horizontal
-prob.model.add_constraint(
-    'individual_scorer.eh_ar',
-    upper=4.8
-)
+# Restrições da empenagem (só nas configurações que têm EH e EV)
+if LAYOUT.tem_empenagem:
+    # Razão de aspecto máxima do estabilizador horizontal
+    prob.model.add_constraint('individual_scorer.eh_ar', upper=ar_eh_max)
+    # Volumes de cauda
+    prob.model.add_constraint('individual_scorer.vht', lower=vht_min, upper=vht_max)
+    prob.model.add_constraint('individual_scorer.vvt', lower=vvt_min, upper=vvt_max)
+    # Distância mínima da empenagem horizontal ao eixo
+    prob.model.add_constraint('individual_scorer.eh_z_const', lower=0.05)
 
-# Volume de cauda horizontal
-prob.model.add_constraint(
-    'individual_scorer.vht',
-    lower=vht_min,
-    upper=vht_max
-)
+# Estabilidade sem empenagem (asa voadora): direcional (Cnb >= cnb_min) e autoridade do elevon
+if LAYOUT.restricoes_sem_cauda:
+    prob.model.add_constraint('individual_scorer.cnb', lower=cnb_min)
+    prob.model.add_constraint('individual_scorer.deflex', lower=-ELEVON_DEFL_MAX, upper=ELEVON_DEFL_MAX)
 
-# Volume de cauda vertical
-prob.model.add_constraint(
-    'individual_scorer.vvt',
-    lower=vvt_min,
-    upper=vvt_max
-)
-
-# Ângulo de trimagem
-# scaler = 0 evita penalização exagerada
-prob.model.add_constraint(
-    'individual_scorer.a_trim',
-    lower=a_trim_min,
-    upper=a_trim_max,
-    scaler=0.0
-)
+# Ângulo de trimagem (scaler = 0 evita penalização exagerada)
+prob.model.add_constraint('individual_scorer.a_trim', lower=a_trim_min, upper=a_trim_max, scaler=0.0)
 
 # Margem estática
-prob.model.add_constraint(
-    'individual_scorer.me',
-    lower=me_min,
-    upper=me_max
-)
+prob.model.add_constraint('individual_scorer.me', lower=me_min, upper=me_max)
 
 # Centro de gravidade não pode estar muito baixo
-prob.model.add_constraint(
-    'individual_scorer.low_cg',
-    lower=-0.03
-)
+prob.model.add_constraint('individual_scorer.low_cg', lower=-0.03)
 
-# Distância mínima da empenagem horizontal ao eixo
-prob.model.add_constraint(
-    'individual_scorer.eh_z_const',
-    lower=0.05
-)
-
-# Posição do CG percentual da corda média
-prob.model.add_constraint(
-    'individual_scorer.x_cg_p',
-    lower=0.25,
-    upper=0.34,
-    scaler=0.0
-)
-
-# # Ângulo mínimo de stall
-# prob.model.add_constraint(
-#     'individual_scorer.stall_constraint',
-#     lower=0.0
-# )
-
-# # Garante que o Canard estole antes da asa (Segurança Canard)
-# # Se stall_safety_margin > 0, o canard atinge o Cl_max dele primeiro.
-# prob.model.add_constraint(
-#     'individual_scorer.stall_safety_margin',
-#     lower=0.02 # Margem de segurança de 2% de Cl
-#)
-
-# # Otimização de Sustentação: Garante que a asa não opere acima do Cl_max real
-# # Isso substitui ou complementa o stall_constraint antigo
-# prob.model.add_constraint(
-#     'individual_scorer.cl_max_3d_wing',
-#     upper=1.7
-# )
+# Posição do CG (% da corda de referência: raiz da asa, ou MAC na asa voadora)
+prob.model.add_constraint('individual_scorer.x_cg_p', lower=x_cg_p_min, upper=x_cg_p_max, scaler=0.0)
 
 # =========================
 # SETUP E EXECUÇÃO
 # =========================
-
-# Prepara o modelo (checagem de conexões)
-print("\n--- INICIANDO SETUP ---")
-prob.setup()
-
-# Roda o MDO com log em arquivo txt
-print("\n--- SETUP CONCLUÍDO. INICIANDO OTIMIZAÇÃO ---\n")
+# Redireciona TODA a saída para o arquivo de log; try/finally garante que o
+# stdout volte ao normal mesmo se a otimização falhar.
 original_stdout = sys.stdout
-with open(log_path_txt, 'w', encoding='utf-8') as f:
-    sys.stdout = f
+log_file = open(log_path_txt, 'w', encoding='utf-8')
+sys.stdout = log_file
+try:
+    print("\n--- INICIANDO SETUP ---")
+    prob.setup()
+    print_log_header()
+    print("\n--- SETUP CONCLUÍDO. INICIANDO OTIMIZAÇÃO ---\n")
     prob.run_driver()
-sys.stdout = original_stdout
+finally:
+    sys.stdout = original_stdout
+    log_file.close()

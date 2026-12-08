@@ -5,10 +5,10 @@ import random
 def load_airfoil(name):
     """
     Carrega os dados de um aerofólio procurando nas subpastas 
-    symmetric, assymmetric e inverted.
+    symmetric, assymmetric, inverted e reflex.
     """
     base_dir = Path("airfoils")
-    subfolders = ["symmetric", "assymmetric", "inverted"]
+    subfolders = ["symmetric", "assymmetric", "inverted", "reflex"]
     af_dir = None
 
     # Procura em qual subpasta o aerofólio está
@@ -55,17 +55,19 @@ def load_airfoil(name):
 airfoils_database_asa = {} # Apenas assymmetric
 airfoils_database_eh = {}  # symmetric e inverted
 airfoils_database_ev = {}  # Apenas symmetric
+airfoils_database_cn = {}  # symmetric e assymmetric
+airfoils_database_reflexo = {}  # Apenas reflex (usado só pela asa voadora, junto com os assymmetric)
 
 base_path = "airfoils"
 base_dir = Path(base_path)
 
 if base_dir.exists() and base_dir.is_dir():
     # Mapeamento de pastas para seus respectivos dicionários alvo
-    # Pasta -> Lista de dicionários onde deve ser incluído
     mapping = {
-        "assymmetric": [airfoils_database_asa],
-        "symmetric": [airfoils_database_eh, airfoils_database_ev],
-        "inverted": [airfoils_database_eh]
+        "assymmetric": [airfoils_database_asa, airfoils_database_cn],
+        "symmetric": [airfoils_database_eh, airfoils_database_ev, airfoils_database_cn],
+        "inverted": [airfoils_database_eh],
+        "reflex": [airfoils_database_reflexo]
     }
 
     for subfolder_name, targets in mapping.items():
@@ -110,8 +112,14 @@ def select_airfoil(name_or_random, database, label="Componente"):
 LISTA_ASA = sorted(list(airfoils_database_asa.keys()))
 LISTA_EH  = sorted(list(airfoils_database_eh.keys()))
 LISTA_EV  = sorted(list(airfoils_database_ev.keys()))
+LISTA_CN  = sorted(list(airfoils_database_cn.keys()))
+LISTA_REFLEXO = sorted(list(airfoils_database_reflexo.keys()))
 
-print(f"📦 Catálogo carregado: {len(LISTA_ASA)} perfis de asa, {len(LISTA_EH)} de EH, {len(LISTA_EV)} de EV.")
+# Asa voadora: só perfis assimétricos ou reflexos
+airfoils_database_voadora = {**airfoils_database_asa, **airfoils_database_reflexo}
+LISTA_VOADORA = sorted(list(airfoils_database_voadora.keys()))
+
+print(f"📦 Catálogo carregado: {len(LISTA_ASA)} perfis de asa, {len(LISTA_EH)} de EH, {len(LISTA_EV)} de EV, {len(LISTA_CN)} de CN, {len(LISTA_REFLEXO)} reflexos.")
 
 # print(airfoils_database_asa)
 # print(airfoils_database_eh)

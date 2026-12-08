@@ -1,0 +1,73 @@
+Prototype
+#AVL input file written by avlwrapper 0.6.0
+
+#Mach
+0.0
+#iYsym iZsym Zsym
+0 0 0.0
+#Sref Cref Bref
+0.7452773437499999 0.4066680509413067 2.126815476190476
+#Xref Yref Zref
+0.08074906437508203 0 0.23553913845478466
+0.0
+
+SURFACE
+Wing
+#NChordwise ChordSpacing NSpanwise SpanSpacing
+12 1.0 22 -2.0
+YDUPLICATE
+0.0
+SECTION
+#Xle Yle Zle Chord Angle
+0.0 0.0 0.22499999999999998 0.425 0.0
+AFILE  
+C:\Users\sus\AppData\Local\Temp\virtus_airfoils\assymmetric_MIN1112.dat
+SECTION
+#Xle Yle Zle Chord Angle
+0.026562500000000003 0.8062499999999999 0.26020163521998785 0.31875 0.0
+AFILE  
+C:\Users\sus\AppData\Local\Temp\virtus_airfoils\assymmetric_MIN1209.dat
+SECTION
+#Xle Yle Zle Chord Angle
+0.05046875000000001 1.075 0.2719355136266504 0.22312499999999996 0.0
+AFILE  
+C:\Users\sus\AppData\Local\Temp\virtus_airfoils\assymmetric_MIN1112.dat
+
+SURFACE
+Horizontal_Stabilizer
+#NChordwise ChordSpacing NSpanwise SpanSpacing
+8 1.0 10 0.0
+YDUPLICATE
+0.0
+SECTION
+#Xle Yle Zle Chord Angle
+0.9 0 0.39 0.25 0.0
+AFILE  
+C:\Users\sus\AppData\Local\Temp\virtus_airfoils\symmetric_NACA0012.dat
+CONTROL
+#Name Gain XHinge Vector SgnDup
+elevator 1.0 0.4 0 0 0 1.0
+SECTION
+#Xle Yle Zle Chord Angle
+0.9125 0.35 0.39 0.2 0.0
+AFILE  
+C:\Users\sus\AppData\Local\Temp\virtus_airfoils\symmetric_NACA0012.dat
+CONTROL
+#Name Gain XHinge Vector SgnDup
+elevator 1.0 0.4 0 0 0 1.0
+
+SURFACE
+Vertical_Stabilizer
+#NChordwise ChordSpacing NSpanwise SpanSpacing
+8 1.0 8 0.0
+SECTION
+#Xle Yle Zle Chord Angle
+0.9 0.0 0.39 0.25 0.0
+AFILE  
+C:\Users\sus\AppData\Local\Temp\virtus_airfoils\symmetric_NACA0012.dat
+SECTION
+#Xle Yle Zle Chord Angle
+0.9109375000000001 0.0 0.79 0.20625 0.0
+AFILE  
+C:\Users\sus\AppData\Local\Temp\virtus_airfoils\symmetric_NACA0012.dat
+

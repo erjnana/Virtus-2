@@ -4,524 +4,291 @@ from support import *
 from math import *
 from airfoil_loader import *
 from variables import *
+from comum import *
+from layouts import LAYOUTS
+from asa import TIPOS_ASA, clmax_local
+from empenagem import TIPOS_EMPENAGEM
 
-def h_const(ev_z,ev_b): #mantido
-    '''
-    Função que calcula o valor relacionado à restrição geométrica
 
-    w_bt[m],ev_z[m],ev_b[m] -> g_const[m]
-    '''
-    return ev_z+ev_b
+# Funções da asa mantidas por compatibilidade com quem importa de prototype
+# (a geometria da asa agora é calculada em asa.py).
+def h_const(ev_z, ev_b):
+    """Restrição geométrica: ev_z[m] + ev_b[m] -> g_const[m]"""
+    return ev_z + ev_b
 
-def s_ref(w_cr, w_ci, w_baf,w_ct,w_bt): #alterado
-    '''
-    Função que calcula a área alar de uma asa com dois afilamentos
-    
-    Se atentar a calculos futuros em simulações simétricas (meia aeronave)
 
-    w_cr[m], w_ci[m], w_baf[m],w_ct[m],w_bt[m] -> s_ref[m^2]
+def s_ref(w_cr, w_ci, w_baf, w_ct, w_bt):
+    """
+    Área alar de uma asa com dois afilamentos.
+    Atenção em simulações simétricas (meia aeronave).
+    [m] -> [m^2]
+    """
+    return (((w_cr + w_ci) * w_baf / 2) + ((w_ci + w_ct) / 2) * (w_bt - w_baf))
 
-    '''
-    return (((w_cr+w_ci)*w_baf/2) + ((w_ci+w_ct)/2)*(w_bt-w_baf))
 
-def scn(cn_b, cn_cr, cn_ct):
-    '''
-    Calcula a área de um Canard trapezoidal (cn_b é a envergadura total)
-    '''
-    return (cn_cr + cn_ct) * cn_b / 2
+def c_med(s_ref, w_bt):
+    """Corda média de uma asa trapezoidal."""
+    return s_ref / w_bt
 
-def c_med(s_ref,w_bt): #mantido
-    '''
-    Função que calcula a corda média de uma asa trapezoidal
 
-    s_ref[m],w_bt[m] -> c_med[m]
-    '''
-    return s_ref/w_bt
-
-def z_d(w_b,w_d): 
-    '''
-    Função que calcula a altura de uma secção de uma superfície sustentadora em uma determinada envergadura dado o seu ângulo de diedro. Quando o mesmo se inicia da raíz
-
-    w_b[m],w_d[m] -> w_z[m]
-    '''
-    w_z= w_b*tan(radians(w_d))
-    
-    return w_z
-
-def ref_span(w_baf,mac,w_cr,w_bt): #mantido (precisa alterar na presente versão)
-    '''
-    Função que calcula a distância entre as cordas médias, envergadura de referência para uma asa mista reto-trapezoidal
-
-    '''
-    return w_baf+(mac/w_cr)*(w_bt-w_baf)
-
-def lvt(ev_x, ev_cr, x_cg): #alterado (mas confirmar)
-    '''
-    Função que calcula a distância entre o EV e o CG em uma empenagem convencional
-    
-    Considera o centro aerodinâmico do perfil em 25% da corda
-    '''
-    # Entra a distância em y também
-    return (ev_x + (ev_cr/4))-x_cg
-
-def svt(ev_cr, ev_ct, ev_b): #alterado
-    '''
-    Função que calcula a área de um EV trapezoidal
-    '''
-    return (ev_cr+ev_ct)*ev_b/2
-
-def vvt(lvt,svt,w_bt,s_ref): #mantido
-    '''
-    Função que calcula o volume de cauda vertical de uma empenagem em convencional com EV trapezoidal
-    '''
-    return ((lvt*svt)/(w_bt*s_ref))
-
-def sht(eh_b,eh_cr, eh_ct): #alterado
-    '''
-    Função que calcula a área de um EH trapezoidal
-    '''
-    return eh_b*(eh_cr+eh_ct)/2
-
-def lht(eh_x, eh_cr, x_cg): #alterado
-    '''
-    Função que calcula a distância entre o EH e o CG
-    '''
-    return (eh_x + (eh_cr/4))-x_cg
-
-def vht(lht,sht,mac,s_ref): #mantido
-    '''
-    Função que calcula o volume de cauda horizontal de uma empenagem com EH retangular
-    '''
-    return (lht*sht)/(mac*s_ref)
-
-def ar(b,s): #mantido
-    '''
-    Função que calcula a razão de aspecto de uma superfície utilizando a envergadura e área
-    '''
-    return (b**2)/s
-
-def l_boom(fus_l, eh_x): #mantido 
-    '''
-    Função que calcula o comprimento do tailboom em função do comprimento da fuselagem, posição do eh e corda da raíz. Assumindo o início do boom na metade da fuselagem
-    '''
-
-    return eh_x-fus_l*0.8   # Boom começando no meio da fuselagem (possível ponto pra discussão)
+def ref_span(w_baf, mac, w_cr, w_bt):
+    """Envergadura de referência (distância entre cordas médias) de uma asa reto-trapezoidal."""
+    return w_baf + (mac / w_cr) * (w_bt - w_baf)
 
 
 class Prototype:
     """
-    Constrói a geometria completa da aeronave no AVL.
+    Constrói a geometria completa da aeronave no AVL: asa + empenagem + extras do layout.
 
-    Convenções:
-    - w_* : asa
+    As variáveis de design chegam por nome (**x), conforme variaveis_design() do variables.py:
+    - w_*  : asa (w_sw_* : enflechamento e fus_dx: deslocamento da fuselagem/cargas, só na asa voadora)
     - eh_* : estabilizador horizontal
     - ev_* : estabilizador vertical
-    - cn_* : asa canard
+    - cn_* : canard (layout "canard")
+    - bi_* : segunda asa (layout "biplano")
+    - motor_x
+
+    Referenciais:
+    - frame da asa: bordo de ataque da raiz da asa em x = 0. Massa, CG e volumes de cauda
+      são calculados nele.
+    - frame do AVL: o mesmo, deslocado de self.x0 para que toda a geometria fique em x >= 0
+      (o AVL não funciona bem com superfícies em x negativo). Use self.x_avl(x).
     """
 
     def __init__(
         self,
-        # ---------------- ASA ----------------
-        w_bt, w_baf, w_cr, w_ci, w_ct,
-        w_z, w_inc, w_wo, w_d,
-
-        # ---------------- EH ----------------
-        eh_b, eh_cr, eh_ct, eh_inc, eh_x, eh_z,
-
-        # ---------------- EV ----------------
-        ev_b, ev_ct,
-
-        # ---------------- CANARD ----------------
-        cn_b, cn_cr, cn_ct, 
-        cn_inc, cn_x, cn_d, cn_z,
-        
         # ---------------- MOTOR ----------------
-        motor_x=-0.218, motor_z=0.30,
-
+        motor_z=0.30,
         # ---------------- PERFIS ----------------
         af_root_data=None,
         af_tip_data=None,
+        af_trans_data=None,   # perfil da seção do meio (None = igual ao da raiz)
         af_eh_data=None,
         af_ev_data=None,
-        af_canard_data=None,
-        # ---------------- OPÇÕES ----------------
-        ge=False
+        af_cn_data=None,
+        # ---------------- CONFIGURAÇÃO ----------------
+        layout=None,          # "monoplano" | "canard" | "biplano" | "asa_voadora" (padrão: AIRCRAFT_CONFIG)
+        tail=None,            # "convencional" | "u" | "nenhuma" (padrão: depende do layout)
+        wing_sections=None,   # 1 | 2 (padrão: WING_SECTIONS)
+        ge=False,
+        # ---------------- VARIÁVEIS DE DESIGN ----------------
+        **x
     ):
-                #w_ci, w_ct, eh_ct, ev_ct são frações (0 a 1) de outra quantidade. Para facilitar a restrição na otimização
+        self.layout = LAYOUTS[layout or AIRCRAFT_CONFIG]
+        self.sections = wing_sections or WING_SECTIONS
+        self.tail_name = tail or (TAIL_TYPE if self.layout.tem_empenagem else "nenhuma")
 
-        # ====================================================
-        # CONVERSÃO DE VARIÁVEIS ADIMENSIONAIS
-        # ====================================================
-        w_ci= w_ci*w_cr             # O input de w_ci é porcentagem da corda da raíz (w_cr), convertendo para [m]
-        w_ct= w_ct*w_ci             # O input de w_ct é porcentagem da corda intermediária (w_ci), convertendo para [m]
-        w_baf= w_baf*w_bt           # O input de w_baf é porcentagem do ponto de transição (w_bt), convertendo para [m
+        esperadas, recebidas = set(variaveis_design(self.layout.nome, self.sections)), set(x)
+        if esperadas != recebidas:
+            raise ValueError(
+                f"Variáveis de design não conferem com layout '{self.layout.nome}' e "
+                f"{self.sections} seção(ões): faltando {sorted(esperadas - recebidas)}, "
+                f"sobrando {sorted(recebidas - esperadas)}. "
+                f"Confira AIRCRAFT_CONFIG e WING_SECTIONS no variables.py."
+            )
+        self.x = x
 
-        # ====================================================
-        # ARMAZENAMENTO DA ASA
-        # ====================================================
-        self.w_baf= w_baf           # Ponto de transição da envergadura
-        self.w_bt= w_bt             # Envergadura total
-        self.w_cr= w_cr             # Corda da raíz
-        self.w_ci= w_ci             # Corda intermediária
-        self.w_ct= w_ct             # Corda da ponta
-        self.w_inc= w_inc           # Ângulo de incidência da asa
-        self.w_wo= w_wo             # Washout na ponta da asa
-        self.w_z= w_z               # Altura da asa em relação ao chão
-        self.w_d= w_d               # Ângulo de diedro
+        # ----------------- ASA -----------------
+        self.w_bt = x['w_bt']    # Envergadura total
+        self.w_cr = x['w_cr']    # Corda da raiz
+        self.w_z = x['w_z']      # Altura da asa em relação ao chão
+        self.w_inc = x['w_inc']  # Incidência da asa
+        self.w_wo = x['w_wo']    # Washout na ponta
+        self.w_d = x['w_d']      # Diedro
+        self.asa = TIPOS_ASA[self.sections].construir(x)
+        self.w_baf = self.asa.w_baf  # Ponto de transição da envergadura (= w_bt com 1 seção)
+        self.w_ci = self.asa.w_ci    # Corda intermediária (= corda da ponta com 1 seção)
+        self.w_ct = self.asa.w_ct    # Corda da ponta
 
-        # ====================================================
-        # EMPENAGEM HORIZONTAL
-        # ====================================================
-        eh_ct= eh_ct*eh_cr          # O input de eh_ct é porcentagem da corda da raíz (eh_cr), convertendo para [m]
-        
-        self.eh_b= eh_b             # Envergadura do EH
-        self.eh_cr= eh_cr           # Corda da raíz do EH
-        self.eh_ct= eh_ct           # Corda da ponta do EH
-        self.eh_inc= eh_inc         # Ângulo de incidência do EH
-        self.eh_x= eh_x             # Distância horizontal do bordo de atque do EH, em relação ao bordo de ataque da asa
-        self.eh_z= eh_z             # Distância vertical do bordo de atque do EH, em relação ao solo
+        # ----------------- REFERENCIAIS -----------------
+        self.x0 = self.layout.x_origem(x)         # frame da asa -> frame do AVL
+        self.x_frente = self.layout.x_frente(x)   # superfície mais à frente (frame da asa)
 
-        # ====================================================
-        # EMPENAGEM VERTICAL
-        # ====================================================
+        # ----------------- EMPENAGEM (convencional, em U ou nenhuma) -----------------
+        self.cauda = TIPOS_EMPENAGEM[self.tail_name](x, af_eh_data, af_ev_data)
+        self.ev = getattr(self.cauda, 'ev', None)
+        self.sht = self.cauda.sht
+        self.svt = self.cauda.svt      # área TOTAL de EV
+        self.eh_ar = self.cauda.eh_ar
+        self.eh_clmax = self.cauda.eh_clmax
+        self.ev_clmax = self.cauda.ev_clmax
+        self.eh_af = self.cauda.eh_af
+        self.ev_af = self.cauda.ev_af
 
-        ev_cr= eh_cr                # Na configuração de empenagem convencional a corda do ev é igual à do eh
-        ev_ct= ev_ct*ev_cr          # O input de ev_ct é porcentagem da corda da raíz (ev_cr), convertendo para [m]
-        ev_x= eh_x                  # EV fixado com o EH
-        ev_y= 0                     # Fixando ev_y no centro
-        ev_z= eh_z                  # Ajuste da altura do EV, para ficar sobre o tailboom
+        # ----------------- MOTOR -----------------
+        # motor_x é medido a partir do bordo de ataque da superfície mais à frente
+        # (asa; ou canard, quando existe). Negativo: motor à frente dela.
+        self.motor_x = self.x_frente + x['motor_x']   # frame da asa
+        self.motor_z = motor_z
+        self.pot = pot          # Potência do motor [W] (variables.py)
 
-        self.ev_b= ev_b             # Envergadura do EV
-        self.ev_cr= ev_cr           # Corda da raíz EV
-        self.ev_ct= ev_ct           # Corda da ponta EV
-        self.ev_x= ev_x             # Distância horizontal do bordo de atque dos EV's, em relação ao bordo de ataque da asa
-        self.ev_y= ev_y             # Distância no eixo Y dos EV's até o plano de simetria do avião
-        self.ev_z= ev_z             # Distância vertical do bordo de atque dos EV's, em relação ao bordo de ataque da asa
+        # ----------------- FUSELAGEM E BOOM -----------------
+        fus_h = self.w_cr * 0.12  # Placas da fuselagem: retângulos de altura = 12% da corda da raiz
+        fus_l = 1.25 * self.w_cr  # 125% da corda da raiz, mas não menor que 50 cm
+        self.fus_h = fus_h
+        self.fus_l = max(fus_l, 0.5)
+        self.fus_z = self.w_z - fus_h * 0.5  # Centro da fuselagem coincidente com a asa
+        self.boom_l = self.cauda.boom_l(self.fus_l)
 
-        # ====================================================
-        # CANARD (Conversão e Armazenamento)
-        # ====================================================
-        cn_ct = cn_ct * cn_cr
-        
-        self.cn_b = cn_b
-        self.cn_cr = cn_cr
-        self.cn_ct = cn_ct
-        self.cn_inc = cn_inc
-        self.cn_x = cn_x
-        self.cn_z = cn_z
-        self.cn_d = cn_d
+        # ----------------- GRANDEZAS DE REFERÊNCIA -----------------
+        # As referências do AVL são as de UMA asa (mesmo no biplano e com canard):
+        # o Simulator usa o mesmo s_ref para converter CL em sustentação, então fica consistente.
+        self.s_ref = self.asa.s_ref
+        self.c_med = c_med(self.s_ref, self.w_bt)
+        self.mac = self.asa.mac
+        self.x_mac_le = self.asa.x_mac_le
+        self.ref_span = self.asa.ref_span
+        self.ar = ar(self.w_bt, self.s_ref)
 
-        # ====================================================
-        # MOTOR
-        # ====================================================
-        self.motor_x= motor_x       # Posição horizontal do motor. Vai ser negativa em uma configuração convencional
-        self.motor_z= motor_z       # Posição vertical do motor
-        self.pot= pot             # Potência do motor em W
-
-        # ====================================================
-        # FUSELAGEM E BOOM
-        # ====================================================
-        fus_h= self.w_cr*0.12                      # Modelando as placas da fuselagem como retângulos de altura = 12% da corda da raíz
-        fus_l= 1.25*self.w_cr
-        fus_z= self.w_z - fus_h*0.5
-
-        self.fus_z= fus_z                          # Posicionando o centro da fuselagem coincidente com a asa
-        if fus_l < 0.5:                            # Definindo a fuselagem igual a 125% da corda da raiz da asa, mas não menor que 50 cm.
-            self.fus_l = 0.5
-        else:
-            self.fus_l= fus_l
-        self.fus_h= fus_h                          # Altura da fuselagem
-        #self.x0_boom= self.fus_l-self.motor_x
-        self.boom_l= l_boom(self.fus_l, self.eh_x)
-
-        # ====================================================
-        # GRANDEZAS DE REFERÊNCIA
-        # ====================================================
-        self.s_ref = s_ref(w_cr, w_ci, w_baf, w_ct, w_bt)
-        self.c_med = c_med(self.s_ref, w_bt)
-        self.mac = mac(0, w_bt, w_baf, w_cr, w_ct)
-        self.ref_span = ref_span(w_baf, self.mac, w_cr, w_bt)
-
-        self.svt = svt(self.ev_cr, self.ev_ct, ev_b)
-        self.sht = sht(eh_b, eh_cr, eh_ct)
-
-        self.ar = ar(w_bt, self.s_ref)
-        self.eh_ar = ar(eh_b, self.sht)
-
-        self.scn = scn(self.cn_b, self.cn_cr, self.cn_ct)
-
-        # ====================================================
-        # MASSA E CG
-        # ====================================================
-        self.eh_z_const= self.eh_z - self.w_z # Restrição geométrica para eh acima da asa
-        self.pv = total_m(self.s_ref, self.sht, self.svt, self.scn, self.fus_h, self.fus_l, self.boom_l)
-        cg_coords = cg(
-            self.s_ref, self.w_z, self.w_cr, 
-            self.sht, self.eh_x, self.eh_z, self.eh_cr, 
-            self.svt, self.ev_x, self.ev_z, self.ev_cr, 
-            self.scn, self.cn_x, self.cn_z, self.cn_cr, # Novos argumentos!
-            self.fus_z, self.fus_h, self.fus_l, self.boom_l, 
-            self.motor_x, self.motor_z
-        )
-        
-        self.x_cg = cg_coords[0]
-        self.z_cg = cg_coords[1]
-        self.x_cg_p = self.x_cg / self.w_cr    # Posição do CG como fração da corda
-
-        self.lvt= lvt(self.ev_x, self.ev_cr, self.x_cg)
-        self.vvt= vvt(self.lvt,self.svt,self.w_bt,self.s_ref)
-
-        self.lht= lht(self.eh_x, self.eh_cr, self.x_cg)
-        self.vht= vht(self.lht,self.sht,self.mac,self.s_ref)
-
-        self.low_cg= self.w_z - self.z_cg   # Restrição do CG abaixo da asa
-
-        # ====================================================
-        # PERFIS – CARREGADOS DO BANCO
-        # ====================================================
-
+        # ----------------- PERFIS (carregados do banco) -----------------
         self.root_af = af_root_data
-        self.tip_af  = af_tip_data
-        self.eh_af   = af_eh_data
-        self.ev_af   = af_ev_data
-        self.cn_af   = af_canard_data
+        self.tip_af = af_tip_data
+        self.trans_af = af_trans_data if af_trans_data is not None else af_root_data
+        self.cn_af = af_cn_data
 
-        # ====================================================
-        # CL_MAX DOS PERFIS
-        # ====================================================
         self.w_root_clmax = self.root_af['cl_max'] if self.root_af else 1.2
-        self.w_tip_clmax  = self.tip_af['cl_max'] if self.tip_af else 1.2
-        self.w_eh_clmax   = self.eh_af['cl_max'] if self.eh_af else 0.0
-        self.w_ev_clmax   = self.ev_af['cl_max'] if self.ev_af else 0.0
-        self.cn_clmax     = self.cn_af['cl_max'] if self.cn_af else 0.0
+        self.w_tip_clmax = self.tip_af['cl_max'] if self.tip_af else 1.2
+        self.w_trans_clmax = self.trans_af['cl_max'] if self.trans_af else 1.2
+        self._clmax_perfil = {"raiz": self.w_root_clmax,
+                              "transicao": self.w_trans_clmax,
+                              "ponta": self.w_tip_clmax}
 
-        # ====================================================
-        # SEÇÕES – ASA
-        # ====================================================
-        self.w_root_section = Section(leading_edge_point=Point(0, 0, w_z),
-                                    chord=w_cr,
-                                    airfoil=FileAirfoil(self.root_af["dat_path"])
-                                    )
-        
-        self.w_trans_section = Section(leading_edge_point=Point((w_cr-w_ci)/4, self.w_baf/2, w_z + z_d(self.w_baf/2,w_d)),
-                                    chord=w_ci,
-                                    airfoil=FileAirfoil(self.root_af["dat_path"])
-                                    )
-        
-        self.w_tip_section = Section(leading_edge_point=Point(((w_cr-w_ci)/4) + ((w_ci-w_ct)/4) , self.w_bt/2, w_z + z_d(self.w_bt/2,w_d)), #necessário incluir função para transformar o ângulo do diedro em altura do perfil
-                                    chord=w_ct,
-                                    airfoil=FileAirfoil(self.tip_af["dat_path"]),
-                                    angle= self.w_wo
-                                    )
+        # ----------------- EXTRAS DO LAYOUT (canard, segunda asa...) -----------------
+        self.extras = self.layout.criar_extras(x, af_cn_data)
 
-        self.wing_surface = Surface(name="Wing",
-                                    n_chordwise=12,
-                                    chord_spacing=Spacing.cosine,
-                                    n_spanwise=22,
-                                    span_spacing=Spacing.neg_sine,
-                                    y_duplicate=0.0,
-                                    sections=[self.w_root_section,self.w_trans_section, self.w_tip_section],
-                                    angle= self.w_inc
-                                    )
+        # ----------------- MASSA E CG (frame da asa) -----------------
+        self.x_asa_cg = self.layout.x_estrutural_asa(self)
+        self.partes = (
+            partes_fuselagem(self.fus_z, self.fus_h, self.fus_l, self.boom_l,
+                             self.cauda.z_boom(self), self.motor_x, self.motor_z,
+                             dx=x.get('fus_dx', 0.0))
+            + [parte_asa(self.s_ref, self.x_asa_cg, self.w_z)]
+            + self.cauda.partes_massa(self)
+            + [e.parte_massa(self) for e in self.extras]
+        )
+        self.pv = total_m(self.partes)
 
-        # ====================================================
-        # SEÇÕES – EMPENAGEM
-        # ====================================================
+        self.x_cg_w, self.z_cg = cg(self.partes)  # x_cg_w: frame da asa
+        self.x_cg = self.x_cg_w + self.x0         # frame do AVL (usado pelo Simulator)
+        x_ref, c_ref = self.layout.referencia_cg(self)
+        self.x_cg_p = (self.x_cg_w - x_ref) / c_ref  # CG como fração da corda de referência
 
-        self.elevator = Control(name="elevator",
-                                gain=1.0,
-                                x_hinge=0.4,
-                                duplicate_sign=1.0)
+        vol = self.cauda.volumes(self)
+        self.lvt, self.vvt = vol['lvt'], vol['vvt']
+        self.lht, self.vht = vol['lht'], vol['vht']
+        self.eh_z_const = vol['eh_z_const']
+        self.low_cg = self.w_z - self.z_cg  # Restrição: CG abaixo da asa
 
-        self.eh_root_section = Section(leading_edge_point=Point(eh_x, 0, eh_z),
-                                        chord=eh_cr,
-                                        airfoil= FileAirfoil(self.eh_af["dat_path"]),
-                                        controls= [self.elevator]
-                                        )
-        
-        self.eh_tip_section = Section(leading_edge_point=Point(eh_x + (eh_cr-eh_ct)/4, self.eh_b/2, eh_z),
-                                        chord=eh_ct,
-                                        airfoil= FileAirfoil(self.eh_af["dat_path"]),
-                                        controls= [self.elevator]
-                                        )
-        
-        self.ev_root_section = Section(leading_edge_point=Point(ev_x, 0, ev_z),
-                                        chord=eh_cr,
-                                        airfoil= FileAirfoil(self.eh_af["dat_path"])
-                                        )
-        
-        self.ev_tip_section = Section(leading_edge_point=Point(ev_x + (ev_cr - ev_ct)/4, 0, ev_z+ev_b),
-                                        chord=ev_ct,
-                                        airfoil= FileAirfoil(self.eh_af["dat_path"])
-                                        )
-        
-        self.eh_surface = Surface(name="Horizontal_Stabilizer",
-                                    n_chordwise=8,
-                                    chord_spacing=Spacing.cosine,
-                                    n_spanwise=10,
-                                    span_spacing=Spacing.equal,
-                                    y_duplicate=0.0,
-                                    sections=[self.eh_root_section, self.eh_tip_section],
-                                    angle= self.eh_inc
-                                    )
-        
-        self.ev_surface = Surface(name="Vertical_Stabilizer",
-                                    n_chordwise=8,
-                                    chord_spacing=Spacing.cosine,
-                                    n_spanwise=8,
-                                    span_spacing=Spacing.equal,
-                                    #y_duplicate=0.0,
-                                    sections=[self.ev_root_section, self.ev_tip_section]
-                                    )
-        
-        # ====================================================
-        # SEÇÕES – CANARD
-        # ====================================================
-        if self.cn_b > 0.01:
-            # Ponto da ponta calculado com o diedro
-            z_tip_cn = self.cn_z + z_d(self.cn_b/2, self.cn_d)
-            
-            self.cn_root_section = Section(leading_edge_point=Point(self.cn_x, 0, self.cn_z),
-                                        chord=self.cn_cr,
-                                        airfoil=FileAirfoil(self.cn_af["dat_path"])
-            )
-            
-            self.cn_tip_section = Section(leading_edge_point=Point(self.cn_x, self.cn_b/2, z_tip_cn),
-                                        chord=self.cn_ct,
-                                        airfoil=FileAirfoil(self.cn_af["dat_path"])
-            )
+        # ----------------- SUPERFÍCIES -----------------
+        # Elevons (asa voadora): controle "elevator", para o Simulator trimar como nos outros layouts
+        self.elevon = Control(name="elevator", gain=1.0, x_hinge=ELEVON_X_HINGE, duplicate_sign=1.0)
+        self.wing_surface = self.construir_asa(WING_SURFACE)
+        self.surfaces = ([self.wing_surface]
+                         + self.cauda.superficies(self)
+                         + [e.superficie(self) for e in self.extras])
 
-            self.canard_surface = Surface(
-                name="Canard",
-                n_chordwise=8,
-                chord_spacing=Spacing.cosine,
-                n_spanwise=10,
-                span_spacing=Spacing.equal,
-                y_duplicate=0.0,
-                sections=[self.cn_root_section, self.cn_tip_section],
-                angle=self.cn_inc
-            )
+        # ----------------- CHECAGENS DE ESTOL (usadas pelo Simulator) -----------------
+        self.checagens_estol = (
+            [ChecagemEstol(WING_SURFACE, self.w_bt, self.clmax_asa_local, "asa")]
+            + self.cauda.checagens_estol(self)
+        )
+        for e in self.extras:
+            self.checagens_estol += e.checagens_estol(self)
 
-############################################# Definição da geometria com e sem o efeito solo (método das imagens) #############################################
-        surfaces_list = [self.wing_surface]
-
-        # --- EMPENAGEM HORIZONTAL ---
-        # Note: Usamos os objetos de Seção que você já criou lá em cima
-        if self.eh_b > 0.01 and self.eh_af:
-            self.eh_surface = Surface(
-                name='Horizontal_Stabilizer',
-                n_chordwise=8,
-                chord_spacing=Spacing.cosine,
-                n_spanwise=10,
-                span_spacing=Spacing.equal,
-                y_duplicate=0.0,
-                sections=[self.eh_root_section, self.eh_tip_section],
-                angle=self.eh_inc
-            )
-            surfaces_list.append(self.eh_surface)
-        else:
-            self.eh_surface = None
-
-        # --- EMPENAGEM VERTICAL ---
-        if self.ev_b > 0.01 and self.ev_af:
-            self.ev_surface = Surface(
-                name="Vertical_Stabilizer",
-                n_chordwise=8,
-                chord_spacing=Spacing.cosine, # Adicionado para evitar erro
-                n_spanwise=8,
-                span_spacing=Spacing.equal,   # Adicionado para evitar erro
-                sections=[self.ev_root_section, self.ev_tip_section]
-            )
-            surfaces_list.append(self.ev_surface)
-        else:
-            self.ev_surface = None
-
-        # --- CANARD ---
-        if self.cn_b > 0.01 and self.cn_af: # Use cn_af que definimos antes
-            self.canard_surface = Surface(
-                name="Canard",
-                n_chordwise=8,
-                chord_spacing=Spacing.cosine,
-                n_spanwise=10,
-                span_spacing=Spacing.equal,
-                y_duplicate=0.0,
-                sections=[self.cn_root_section, self.cn_tip_section],
-                angle=self.cn_inc
-            )
-            surfaces_list.append(self.canard_surface)
-        else:
-            self.canard_surface = None
-
-        if ge:
-            #Todas as dimensões de referência são calculadas diretamente, mas podem ser implementadas funções mais acima
-            self.geometry = Geometry(name="Prototype",
-                                    reference_area= self.s_ref,
-                                    reference_chord= self.mac,
-                                    reference_span= self.ref_span,
-                                    reference_point=Point(self.x_cg, 0, self.z_cg),
-                                    surfaces=surfaces_list,
-                                    #y_symmetry=Symmetry.symmetric,
-                                    z_symmetry=Symmetry.symmetric,
-                                    z_symmetry_plane= 0.00
-                                    )
-
-        else:
-
-            self.geometry = Geometry(name="Prototype",
-                                    reference_area= self.s_ref,
-                                    reference_chord= self.mac,
-                                    reference_span= self.ref_span,
-                                    reference_point= Point(self.x_cg, 0, self.z_cg),
-                                    surfaces=surfaces_list,
-                                    #y_symmetry=Symmetry.symmetric
-                                    )
+        # ----------------- GEOMETRIA FINAL -----------------
+        self.geometry = self._build_geometry("Prototype", ground_effect=ge)
 
     # ====================================================
-    # RETORNAR A GEOMETRIA CONFIGURADA
+    # AUXILIARES DE REFERENCIAL E PERFIS
     # ====================================================
+    def x_avl(self, x):
+        """Converte x do frame da asa para o frame do AVL (toda a geometria em x >= 0)."""
+        return x + self.x0
+
+    def altura_diedro(self, b, d):
+        return z_d(b, d)
+
+    def clmax_asa_local(self, y):
+        """Clmax da asa a |y| da raiz: interpolado entre os perfis das estações (raiz, transição, ponta)."""
+        return clmax_local(self.asa.estacoes, self._clmax_perfil, y)
+
+    # ====================================================
+    # CONSTRUÇÃO DA ASA
+    # ====================================================
+    def construir_asa(self, nome, dz=0.0, com_elevons=None):
+        """
+        Asa de 2 ou 3 seções do AVL (1 ou 2 seções de projeto), conforme asa.py.
+        dz desloca a asa para cima (segunda asa do biplano).
+        com_elevons: carrega o controle "elevator" na parte externa (padrão: o do layout).
+        """
+        com_elevons = self.layout.elevons if com_elevons is None else com_elevons
+        perfis = {"raiz": self.root_af, "transicao": self.trans_af, "ponta": self.tip_af}
+        angulos = {"raiz": self.w_inc, "transicao": self.w_inc, "ponta": self.w_wo + self.w_inc}
+
+        secoes = []
+        for i, e in enumerate(self.asa.estacoes):
+            kwargs = dict(
+                leading_edge_point=Point(self.x_avl(e.x_le), e.y, self.w_z + dz + e.dz),
+                chord=e.corda,
+                airfoil=FileAirfoil(caminho_dat(perfis[e.perfil])),
+                angle=angulos[e.perfil],
+            )
+            if com_elevons and i >= self.asa.estacao_elevon:
+                kwargs["controls"] = [self.elevon]
+            secoes.append(Section(**kwargs))
+
+        return Surface(
+            name=nome,
+            n_chordwise=12,
+            chord_spacing=Spacing.cosine,
+            n_spanwise=22,
+            span_spacing=Spacing.neg_sine,
+            y_duplicate=0.0,
+            sections=secoes,
+        )
+
+    # ====================================================
+    # GEOMETRIA (com ou sem efeito solo - método das imagens)
+    # ====================================================
+    def _build_geometry(self, name, ground_effect):
+        kwargs = dict(
+            name=name,
+            reference_area=self.s_ref,
+            reference_chord=self.mac,
+            reference_span=self.ref_span,
+            reference_point=Point(self.x_cg, 0, self.z_cg),
+            surfaces=self.surfaces,
+        )
+        if ground_effect:
+            kwargs.update(z_symmetry=Symmetry.symmetric, z_symmetry_plane=0.00)
+        return Aircraft(**kwargs)
 
     def get_geometry(self, ground_effect=False):
-        """Retorna a geometria filtrando apenas superfícies que foram instanciadas."""
-        surfaces_list = [self.wing_surface]
-        
-        # Se a superfície não for None, ela entra na lista
-        if self.eh_surface: surfaces_list.append(self.eh_surface)
-        if self.ev_surface: surfaces_list.append(self.ev_surface)
-        if self.canard_surface: surfaces_list.append(self.canard_surface)
+        """Retorna a geometria; com ground_effect=True, a versão com plano de simetria no solo."""
         if ground_effect:
-            return Geometry(
-                name="Prototype_GE",
-                reference_area=self.s_ref,
-                reference_chord=self.mac,
-                reference_span=self.ref_span,
-                reference_point=Point(self.x_cg, 0, self.z_cg),
-                surfaces=surfaces_list,
-                z_symmetry=Symmetry.symmetric,
-                z_symmetry_plane=0.00
-            )
-        else:
-            return self.geometry
+            return self._build_geometry("Prototype_GE", ground_effect=True)
+        return self.geometry
 
-    #Método utilizado para mostrar em interface gráfica a geometria do protótipo
+    # Mostra a geometria na interface gráfica do AVL
     def show_geometry(self):
-
-        geometry_session= Session(geometry= self.geometry, cases=[])
+        geometry_session = Session(geometry=self.geometry, cases=[])
         geometry_session.show_geometry()
 
-
     # ====================================================
-    # MÉTODO DE PRINT DA GEOMETRIA E PERFIS
+    # PRINT DA GEOMETRIA E PERFIS
     # ====================================================
     def print_geometry_info(self):
+        print(f"\n--- Configuração: {self.layout.nome} | Empenagem: {self.tail_name} "
+              f"| Seções da asa: {self.sections} ---")
         print("\n--- Perfis escolhidos ---")
-        print(f"Perfil da Raiz: {self.root_af['name']}  |  Alpha CLmax: {self.root_af['alpha_cl_max']}°")
-        print(f"Perfil da Ponta: {self.tip_af['name']}  |  Alpha CLmax: {self.tip_af['alpha_cl_max']}°")
-        print(f"Perfil do EH: {self.eh_af['name']}  |  Alpha CLmax: {self.eh_af['alpha_cl_max']}°\n")
-        print(f"Perfil do EV: {self.ev_af['name']}  |  Alpha CLmax: {self.ev_af['alpha_cl_max']}°\n")
-
-
-
-# if __name__ == '__main__':
-#     banana = Prototype( w_bt= 3.2321286257332065, w_baf= 0.9, w_cr= 0.45, w_ci= 0.8547042296684797, w_ct= 0.8, w_z= 0.18, w_inc= -0.3960870755918585, w_wo= 0.0, w_d= 2.1132179687299235, eh_b= 0.6197954432211882, eh_cr= 0.24309488336263088, eh_ct= 0.8, eh_inc= -2.0, ev_b= 0.4, ev_ct= 0.7900185499329802, eh_x= 1.3699514929079597, eh_z= 0.3, motor_x= -0.4, ge=False)
-#     banana_ge = Prototype( w_bt= 3.2321286257332065, w_baf= 0.9, w_cr= 0.45, w_ci= 0.8547042296684797, w_ct= 0.8, w_z= 0.18, w_inc= -0.3960870755918585, w_wo= 0.0, w_d= 2.1132179687299235, eh_b= 0.6197954432211882, eh_cr= 0.24309488336263088, eh_ct= 0.8, eh_inc= -2.0, ev_b= 0.4, ev_ct= 0.7900185499329802, eh_x= 1.3699514929079597, eh_z= 0.3, motor_x= -0.4, ge=True)
-#     banana.print_geometry_info()
+        perfis_asa = [("Raiz", self.root_af)]
+        if TIPOS_ASA[self.sections].usa_perfil_transicao:
+            perfis_asa.append(("Meio", self.trans_af))
+        perfis_asa.append(("Ponta", self.tip_af))
+        for nome, af in perfis_asa:
+            print(f"Perfil da {nome}: {nome_perfil(af)} | Alpha CLmax: {af['alpha_cl_max']}°")
+        for linha in self.cauda.descrever_perfis():
+            print(linha)
+        if self.cn_af:
+            print(f"Perfil do Canard: {nome_perfil(self.cn_af)} | Alpha CLmax: {self.cn_af['alpha_cl_max']}°")
+        print()

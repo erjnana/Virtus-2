@@ -1,12 +1,105 @@
+from dataclasses import dataclass
+
 import openmdao.api as om
+
+import airfoil_loader as AL
 from prototype import Prototype
 from simulator import Simulator
+from layouts import LAYOUTS
+from asa import TIPOS_ASA
+from comum import nome_perfil
 from variables import *
-from airfoil_loader import (LISTA_ASA, LISTA_EH, LISTA_EV, airfoils_database_asa, airfoils_database_eh, airfoils_database_ev)
+
+
+@dataclass(frozen=True)
+class EscolhaPerfil:
+    chave: str        # "root" | "trans" | "tip" | "eh" | "ev" | "cn"
+    instrucao: str    # "random" | "root" | nome do perfil (valor vindo do variables.py)
+    idx_name: str     # entrada do Individual que carrega o índice escolhido pelo otimizador
+    lista: list       # nomes dos perfis disponíveis
+    database: dict    # nome -> dados do perfil
+    label: str        # nome do componente, para o log
+
+
+def escolhas_de_perfis(layout, usa_transicao):
+    """
+    Perfis que a configuração `layout` precisa escolher (usa_transicao: asa de 2 seções).
+    Usada pelo Individual e pelo optimizer, para os dois sempre concordarem.
+    """
+    lista_asa, db_asa = layout.perfis_asa()
+    escolhas = [EscolhaPerfil("root", root_af, "idx_asa_root", lista_asa, db_asa, "Raiz da Asa")]
+    if usa_transicao:
+        escolhas.append(EscolhaPerfil("trans", trans_af, "idx_asa_trans", lista_asa, db_asa,
+                                      "Seção do Meio da Asa"))
+    escolhas.append(EscolhaPerfil("tip", tip_af, "idx_asa_tip", lista_asa, db_asa, "Ponta da Asa"))
+    if layout.tem_empenagem:
+        escolhas.append(EscolhaPerfil("eh", eh_af, "idx_eh", AL.LISTA_EH,
+                                      AL.airfoils_database_eh, "EH"))
+        escolhas.append(EscolhaPerfil("ev", ev_af, "idx_ev", AL.LISTA_EV,
+                                      AL.airfoils_database_ev, "EV"))
+    if layout.usa_perfil_canard:
+        escolhas.append(EscolhaPerfil("cn", cn_af, "idx_cn", AL.LISTA_CN,
+                                      AL.airfoils_database_cn, "Canard"))
+    return escolhas
+
+
+LAYOUT = LAYOUTS[AIRCRAFT_CONFIG]
+
+# Perfis que esta configuração precisa escolher (raiz, [meio], ponta, [EH, EV], [canard])
+ESCOLHAS = escolhas_de_perfis(LAYOUT, TIPOS_ASA[WING_SECTIONS].usa_perfil_transicao)
+
+# Índices dos perfis (usados quando o perfil está como "random" em variables.py)
+_AIRFOIL_INPUTS = ['idx_asa_root', 'idx_asa_trans', 'idx_asa_tip', 'idx_eh', 'idx_ev', 'idx_cn']
+
+# Saídas do indivíduo
+_OUTPUTS = {
+    'score': 0.0,
+    'eh_z_const': 0.06,
+    # Métricas aerodinâmicas / geométricas
+    'vht': 0.0, 'vvt': 0.0, 'ar': 0.0, 'eh_ar': 0.0,
+    # Estabilidade / trim
+    'a_trim': 0.0, 'me': 0.0,
+    'cnb': 0.0,     # estabilidade direcional (restringida só nas configurações sem empenagem)
+    'deflex': 0.0,  # deflexão do profundor/elevon para trimar em alfa = 0 [°] (idem)
+    # Centro de gravidade
+    'low_cg': 0.0, 'x_cg_p': 0.0,
+    # Carga propulsiva
+    'cp': 0.0,
+}
+
+
+def definir_perfil(escolha, idx_float, dados_raiz=None):
+    """
+    Escolhe o perfil de um componente (escolha: EscolhaPerfil).
+    - instrução "random": usa o índice vindo do otimizador para escolher da lista.
+    - instrução "root": usa o mesmo perfil da raiz (seção do meio da asa).
+    - caso contrário: usa o perfil fixo com esse nome.
+    Retorna (dados do perfil, mensagem de log).
+    """
+    instrucao = escolha.instrucao
+    if instrucao.lower() == "root":
+        if dados_raiz is None:
+            raise ValueError(f"'{escolha.label}': instrução 'root' sem perfil de raiz.")
+        return dados_raiz, f"✅ [IGUAL À RAIZ] {escolha.label}: Usando o perfil '{nome_perfil(dados_raiz)}'"
+    if instrucao.lower() == "random":
+        i = int(round(float(idx_float[0])))
+        i = max(0, min(i, len(escolha.lista) - 1))
+        chosen_name = escolha.lista[i]
+        msg = f"🎲 [OTIMIZANDO] {escolha.label}: Selecionado o perfil '{chosen_name}'"
+    else:
+        chosen_name = instrucao
+        if chosen_name not in escolha.database:
+            raise KeyError(f"❌ Erro: Perfil '{chosen_name}' não encontrado para {escolha.label} "
+                           f"(configuração {AIRCRAFT_CONFIG}).")
+        msg = f"✅ [FIXO] {escolha.label}: Usando o perfil '{chosen_name}'"
+    return escolha.database[chosen_name], msg
+
 
 class Individual(om.ExplicitComponent):
     """
     Componente OpenMDAO que representa UM indivíduo do MDO.
+    A configuração (layout, empenagem e seções da asa) vem de AIRCRAFT_CONFIG, TAIL_TYPE
+    e WING_SECTIONS, no variables.py.
 
     - Recebe variáveis de design (inputs)
     - Constrói o avião (Prototype)
@@ -15,262 +108,57 @@ class Individual(om.ExplicitComponent):
     """
 
     def setup(self):
-        """
-        Definição das entradas (variáveis de design)
-        Essas variáveis serão manipuladas pelo otimizador
-        """
+        for name in INDIVIDUAL_INPUTS:
+            self.add_input(name, val=DEFAULT_VALUES[name])  # ponto médio dos limites (variables.py)
 
-        # ======= ASA PRINCIPAL =======
-        self.add_input('w_bt', val=3.0)
-        self.add_input('w_baf', val=0.2)
-        self.add_input('w_cr', val=0.40)
-        self.add_input('w_ci', val=0.90)
-        self.add_input('w_ct', val=0.87)
-        self.add_input('w_z', val=0.21)
-        self.add_input('w_inc', val=0.0)
-        self.add_input('w_wo', val=0.0)
-        self.add_input('w_d', val=1.4)
+        for name in _AIRFOIL_INPUTS:
+            self.add_input(name, val=0.0)
 
-        # ======= EMPENAGEM (EH / EV) =======
-        self.add_input('eh_b', val=0.74)
-        self.add_input('eh_cr', val=0.26)
-        self.add_input('eh_ct', val=0.90)
-        self.add_input('eh_inc', val=-1.19)
-        self.add_input('eh_x', val=1.051)
-        self.add_input('eh_z', val=0.4)
-        
-        self.add_input('ev_b', val=0.32)
-        self.add_input('ev_ct', val=0.83)
-
-        # ======= CANARD =======
-        self.add_input('cn_b', val=0.0)
-        self.add_input('cn_cr', val=0.0)
-        self.add_input('cn_ct', val=0.0)
-        self.add_input('cn_inc', val=0.0)
-        self.add_input('cn_x', val=0.0)
-        self.add_input('cn_d', val=0.0)
-        self.add_input('cn_z', val=0.0)
-
-
-        # ======= PERFIS  =======
-        self.add_input('idx_asa_root', val=0.0)
-        self.add_input('idx_asa_tip', val=0.0)
-        self.add_input('idx_eh', val=0.0)
-        self.add_input('idx_ev', val=0.0)
-        self.add_input('idx_cn', val=0.0)
-
-        # ======= PROPULSÃO =======
-        self.add_input('motor_x', val=-0.218)
-
-        # ======= OUTPUTS =======
-        self.add_output('score', val=0.0)
-        self.add_output('eh_z_const', val= 0.06)
-
-        # Métricas aerodinâmicas / geométricas
-        self.add_output('vht', val=0.0)
-        self.add_output('vvt', val=0.0)
-        self.add_output('ar', val=0.0)
-        self.add_output('eh_ar', val=0.0)
-
-        # Estabilidade / trim
-        self.add_output('a_trim', val=0.0)
-        self.add_output('me', val=0.0)
-
-        # Centro de gravidade
-        self.add_output('low_cg', val=0.0)
-        self.add_output('x_cg_p', val=0.0)
-
-        #self.add_output('cl_max_3d_wing', val=0.0)
-        #self.add_output('cl_max_3d_canard', val=0.0)
-        #self.add_output('stall_safety_margin', val=0.0) # Diferença entre estol do Canard e da Asa
-
-        # ======= RESTRIÇÃO DE STALL =======
-        # Margem de stall (deve ser >= 0)
-        self.add_output('stall_constraint', val=0.0)
-
-        # Carga propulsiva
-        self.add_output('cp', val=0.0)
+        for name, val in _OUTPUTS.items():
+            self.add_output(name, val=val)
 
         self.declare_partials(of='*', wrt='*', method='fd')
 
     def compute(self, inputs, outputs):
-        """
-        Executa a simulação de um indivíduo
-        """
-        global primeira_execucao
-        # ======= CONVERSÃO DOS INPUTS =======
-        w_bt = float(inputs['w_bt'])
-        w_baf = float(inputs['w_baf'])
-        w_cr = float(inputs['w_cr'])
-        w_ci = float(inputs['w_ci'])
-        w_ct = float(inputs['w_ct'])
-        w_z = float(inputs['w_z'])
-        w_inc = float(inputs['w_inc'])
-        w_wo = float(inputs['w_wo'])
-        w_d = float(inputs['w_d'])
+        # Variáveis de design -> floats
+        x = {name: float(inputs[name][0]) for name in INDIVIDUAL_INPUTS}
 
-        eh_b = float(inputs['eh_b'])
-        eh_cr = float(inputs['eh_cr'])
-        eh_ct = float(inputs['eh_ct'])
-        eh_inc = float(inputs['eh_inc'])
-        eh_x = float(inputs['eh_x'])
-        eh_z = float(inputs['eh_z'])
-
-        ev_b = float(inputs['ev_b'])
-        ev_ct = float(inputs['ev_ct'])
-
-        cn_b = float(inputs['cn_b'])
-        cn_cr = float(inputs['cn_cr'])
-        cn_ct = float(inputs['cn_ct'])
-        cn_inc = float(inputs['cn_inc'])
-        cn_x = float(inputs['cn_x'])
-        cn_d = float(inputs['cn_d'])
-        cn_z = float(inputs['cn_z'])
-
-        motor_x = float(inputs['motor_x'])
-
-        motor_x = float(inputs['motor_x'])
-
-        def definir_perfil(instrucao, idx_float, lista, database, label):
-            if instrucao.lower() == "random":
-                i = int(round(float(idx_float)))
-                i = max(0, min(i, len(lista) - 1))
-                chosen_name = lista[i]
-                msg = f"🎲 [OTIMIZANDO] {label}: Selecionado o perfil '{chosen_name}'"
-            else:
-                chosen_name = instrucao
-                if chosen_name not in database:
-                    raise KeyError(f"❌ Erro: Perfil '{chosen_name}' não encontrado.")
-                msg = f"✅ [FIXO]    {label}: Usando o perfil '{chosen_name}'"
-            
-            return database[chosen_name], msg # Retorna o dado E a mensagem
-
-        # 2. Carregamos SEMPRE a Asa (pois toda configuração tem asa)
-        dados_root, msg_root = definir_perfil(root_af, inputs['idx_asa_root'], LISTA_ASA, airfoils_database_asa, "Raiz da Asa")
-        dados_tip, msg_tip = definir_perfil(tip_af, inputs['idx_asa_tip'], LISTA_ASA, airfoils_database_asa, "Ponta da Asa")
-        print(msg_root)
-        print(msg_tip)
-        # 3. Lógica condicional de carregamento e impressão
-        # Inicializamos variáveis vazias/None para evitar erros
-        dados_eh = dados_ev = dados_canard = None
-
-        if P_CONFIG == "asa_voadora":
-            eh_b = ev_b = cn_b = 0.0
-            print("🛸 Configuração: ASA VOADORA")
-            # Não carrega nem printa EH, EV ou Canard
-
-        elif P_CONFIG == "canard":
-            # Carrega e printa tudo
-            dados_eh, msg_eh = definir_perfil(eh_af, inputs['idx_eh'], LISTA_EH, airfoils_database_eh, "EH")
-            dados_ev, msg_ev = definir_perfil(ev_af, inputs['idx_ev'], LISTA_EV, airfoils_database_ev, "EV")
-            dados_canard, msg_cn = definir_perfil(cn_af, inputs['idx_cn'], LISTA_EV, airfoils_database_ev, "Canard")
-            print(msg_eh)
-            print(msg_ev)
-            print(msg_cn)
-            print("🦆 Configuração: CANARD")
-
-        else: # CONVENCIONAL
-            cn_b = 0.0
-            # Carrega e printa apenas EH e EV
-            dados_eh, msg_eh = definir_perfil(eh_af, inputs['idx_eh'], LISTA_EH, airfoils_database_eh, "EH")
-            dados_ev, msg_ev = definir_perfil(ev_af, inputs['idx_ev'], LISTA_EV, airfoils_database_ev, "EV")
-            print(msg_eh)
-            print(msg_ev)
-            print("🛩️ Configuração: CONVENCIONAL")
+        # ======= PERFIS =======
+        dados = {}
+        for escolha in ESCOLHAS:  # a raiz vem primeiro (o meio da asa pode copiá-la)
+            dados[escolha.chave], msg = definir_perfil(escolha, inputs[escolha.idx_name],
+                                                       dados.get('root'))
+            print(msg)
+        print(f"🛩️ Configuração: {AIRCRAFT_CONFIG.upper()} | Empenagem: {TAIL_EFETIVA.upper()} "
+              f"| Seções da asa: {WING_SECTIONS}")
 
         # ======= CONSTRUÇÃO DO AVIÃO =======
         prototype = Prototype(
-            w_bt=w_bt, w_baf=w_baf, w_cr=w_cr, w_ci=w_ci, w_ct=w_ct,
-            w_z=w_z, w_inc=w_inc, w_wo=w_wo, w_d=w_d,
-            eh_b=eh_b, eh_cr=eh_cr, eh_ct=eh_ct, eh_inc=eh_inc,
-            eh_x=eh_x, eh_z=eh_z,
-            ev_ct=ev_ct, ev_b=ev_b,
-            motor_x=motor_x,
+            **x,
             motor_z=0.30,
-            af_root_data=dados_root,
-            af_tip_data=dados_tip,
-            af_eh_data=dados_eh,
-            af_ev_data=dados_ev,
-            af_canard_data=dados_canard,
-            cn_b=cn_b, cn_cr=cn_cr, cn_ct=cn_ct, 
-            cn_inc=cn_inc, cn_x=cn_x, cn_d=cn_d, cn_z=cn_z
+            af_root_data=dados['root'],
+            af_tip_data=dados['tip'],
+            af_trans_data=dados.get('trans'),
+            af_eh_data=dados.get('eh'),
+            af_ev_data=dados.get('ev'),
+            af_cn_data=dados.get('cn'),
         )
 
         # ======= SIMULAÇÃO =======
         simulator = Simulator(prototype)
-
-        # Score global do indivíduo
         score = simulator.scorer()[1]
 
-        # Pegar os Cls máximos encontrados na geometria 3D durante o trim
-        # Você deve garantir que seu Simulator tenha acesso a esses valores do AVL
-        #cl_max_3d_asa    = simulator.get_max_cl_surface("Wing")
-        #cl_max_3d_canard = simulator.get_max_cl_surface("Canard") if cn_b > 0 else 0.0
-        #cl_max_3d_eh     = simulator.get_max_cl_surface("Eh") if eh_b > 0 else 0.0
-
-        # Pegar os Cls limites (2D) dos perfis carregados
-        # cl_limit_asa    = dados_root['cl_max']
-
-        # if prototype.cn_b > 0.01 and dados_canard is not None:
-        #     cl_limit_canard = dados_canard['cl_max']
-        # else:
-        #     cl_limit_canard = 1.0 # Valor genérico que não afetará a lógica se o Canard não existir
-
-        # if prototype.eh_b > 0.01 and dados_eh is not None:
-        #     cl_limit_eh = dados_eh['cl_max']
-        # else:
-        #     cl_limit_eh = 1.0 # Valor genérico que não afetará a lógica se o EH não existir
-
-        # # Calcular a "distância" para o estol de cada superfície (Margem de Sustentação)
-        # # Quanto menor o valor, mais perto do estol a superfície está.
-        # margem_w = cl_limit_asa - cl_max_3d_asa
-
-        # # Margem do Canard (com proteção)
-        # if cn_b > 0.01 and dados_canard is not None:
-        #     cl_limit_canard = dados_canard['cl_max']
-        #     margem_cn = cl_limit_canard - cl_max_3d_canard
-        # else:
-        #     margem_cn = 99.0 
-
-        # # Margem do EH (com proteção)
-        # if eh_b > 0.01 and dados_eh is not None:
-        #     cl_limit_eh = dados_eh['cl_max']
-        #     margem_eh = cl_limit_eh - cl_max_3d_eh
-        # else:
-        #     margem_eh = 99.0
-
-        # # ======= LÓGICA DE RESTRIÇÃO (CONSOLIDADA) =======
-        # if cn_b > 0.01:
-        #     # Canard deve estolar antes da Asa, e Asa antes do EH
-        #     c1 = margem_w - margem_cn   
-        #     c2 = margem_eh - margem_w   
-        #     ordem_estol = min(c1, c2)
-            
-        #     # Cálculo da margem de segurança específica para Canard
-        #     margin_wing = prototype.w_root_clmax - cl_max_3d_asa
-        #     margin_canard = dados_canard['cl_max'] - cl_max_3d_canard
-        #     outputs['stall_safety_margin'] = margin_wing - margin_canard
-        # else:
-        #     # Convencional: Asa deve estolar antes do EH
-        #     ordem_estol = margem_eh - margem_w
-        #     outputs['stall_safety_margin'] = 99.0 # Valor neutro
-
-        # # Segurança de Alpha de Trim
-        # seguranca_trim = ALPHA_STALL_MIN_DEG - simulator.a_trim
-        # outputs['stall_constraint'] = min(ordem_estol, seguranca_trim)
-
-        # ======= DEMAIS OUTPUTS =======
+        # ======= OUTPUTS =======
         outputs['score'] = score
-        outputs['vht'] = prototype.vht
-        outputs['vvt'] = prototype.vvt
-        outputs['ar'] = prototype.ar
-        outputs['eh_ar'] = prototype.eh_ar
-        outputs['a_trim'] = simulator.a_trim
-        outputs['me'] = simulator.me
-        outputs['low_cg'] = prototype.low_cg
-        outputs['x_cg_p'] = prototype.x_cg_p
-        outputs['cp'] = simulator.cp
-        #outputs['cl_max_3d_wing'] = cl_max_3d_asa
-        #outputs['cl_max_3d_canard'] = cl_max_3d_canard
-        outputs['eh_z_const'] = prototype.eh_z_const
-        
+        outputs['vht'] = getattr(prototype, 'vht', 0.0)
+        outputs['vvt'] = getattr(prototype, 'vvt', 0.0)
+        outputs['ar'] = getattr(prototype, 'ar', 0.0)
+        outputs['eh_ar'] = getattr(prototype, 'eh_ar', 0.0)
+        outputs['a_trim'] = getattr(simulator, 'a_trim', 0.0)
+        outputs['me'] = getattr(simulator, 'me', 0.0)
+        outputs['cnb'] = getattr(simulator, 'cnb', {}).get(0, 0.0)
+        outputs['deflex'] = getattr(simulator, 'deflex', {}).get(0, 0.0)
+        outputs['low_cg'] = getattr(prototype, 'low_cg', 0.0)
+        outputs['x_cg_p'] = getattr(prototype, 'x_cg_p', 0.0)
+        outputs['cp'] = getattr(simulator, 'cp', 0.0)
+        outputs['eh_z_const'] = getattr(prototype, 'eh_z_const', 0.0)
