@@ -10,7 +10,9 @@ Responsabilidades deste arquivo:
 import os
 import sys
 from datetime import datetime
+
 import openmdao.api as om
+
 from individual import Individual, LAYOUT, ESCOLHAS
 from variables import *
 
@@ -25,8 +27,11 @@ def print_log_header():
     print(r""" ____ ____.__ __ ________
 
 \ \ / /|__|_______/ |_ __ __ ______ \_____ \
+
 \ Y / | \_ __ \ __\ | \/ ___/ / ____/
+
 \ / | || | \/| | | | /\___ \ / \
+
 \___/ |__||__| |__| |____//______/ \________|""",
           "\n Bem-vindo ao MDO Virtus da Minerva Aerodesign!",
           "\n Ver. 2.0.1 de 25/02/2026",

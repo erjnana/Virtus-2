@@ -1,0 +1,36 @@
+name: NACA 4415
+family: NACA 4-digit
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-10, 20]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [-4, 0]   # graus
+  cl_0: 0.43
+  cl_alpha: 5.58              # 1/rad
+  cl_max: 1.44
+  alpha_cl_max: 15.0
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) para o perfil NACA 4415.
+  O intervalo linear considerado [-4°, 0°] antecede o degrau de transição laminar-turbulenta
+  observado entre 0° e 1.5° (onde Cl salta de 0.425 para 0.722); caso se considere a faixa
+  pós-transição [1.5°, 7°], o coeficiente angular é de aproximadamente 4.44 1/rad.
+  O estol ocorre de forma gradual após α = 15.0° (Cl_max = 1.436).
+  Atenção: o passo de α apresenta uma lacuna entre -8.0° e -7.0° (ponto -7.5° ausente),
+  e a coluna de Cm não foi incluída no CSV original.

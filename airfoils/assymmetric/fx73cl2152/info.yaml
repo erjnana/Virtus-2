@@ -1,0 +1,35 @@
+name: FX 73-CL2-152
+family: Wortmann
+
+source:
+  geometry: Airfoil Tools
+  polars: XFOIL
+
+mach: 0.00
+transition_model: free
+
+reynolds_available:
+  - 3.0e5
+
+alpha_range: [-10, 20]
+alpha_step: 0.5
+
+summary:
+  reynolds: 3.0e5
+  alpha_range_linear: [-4, 4]   # graus
+  cl_0: 0.93
+  cl_alpha: 6.78              # 1/rad
+  cl_max: 2.09
+  alpha_cl_max: 14.5
+  cm_0: null                  # não consta no arquivo CSV
+
+validation:
+  stall_model: gentle
+
+notes: >
+  Dados extraídos da polar XFOIL (T1_Re0.300_M0.00_N9.0) no arquivo fx73cl2152.csv.
+  A curva apresenta excelente linearidade no intervalo [-4°, 4°] (R² = 0.9991), com
+  inclinação cl_alpha = 6.78 1/rad (ou 6.53 1/rad considerando [-4°, 6°]).
+  O estol ocorre de forma gradual após α = 14.5° (Cl_max = 2.089).
+  Atenção: o passo de α apresenta lacunas nos pontos -7.5°, -7.0°, -6.5° e -5.0°,
+  e a coluna de Cm não foi incluída no CSV original.
