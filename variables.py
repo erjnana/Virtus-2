@@ -67,12 +67,34 @@ PEE_FACTOR = 50      # Fator de pontuação eficiência estrutural
 APRESENTACAO = 32.00 # Nota da apresentação
 VIDEOVOO = 30.0      # Nota do vídeo de voo
 
+# O que o otimizador maximiza:
+#   "pvoo"            : só a pontuação de voo (PVOO), como era antes;
+#   "pontuacao_final" : PVOO + apresentação + vídeo + relatórios + bonificação de pouso.
+# O PVOO NÃO inclui a bonificação de pouso; as notas fixas (apresentação, vídeo, relatórios) só
+# deslocam o valor e não mudam qual aeronave é a melhor.
+OBJETIVO_OTIMIZACAO = "pontuacao_final"
+
 # ============================================================
 # RESTRIÇÕES DE DESEMPENHO
 # ============================================================
 c_pista = 55    # Comprimento da pista de decolagem (m)
 h_decol = 0.9   # Altura do obstáculo (m)
 pot = 600.0     # Potência máxima do motor (W)
+
+# ============================================================
+# POUSO (bonificação na pontuação final; regulamento 2026)
+# ============================================================
+# Se a aeronave pousar e parar completamente antes de D_POUSO_MAX, recebe Bpo = BONUS_POUSO_FATOR x EE,
+# onde EE = carga paga / peso vazio. Não é restrição da otimização e não entra no PVOO.
+D_POUSO_MAX = 100.0         # Distância máxima de pouso para ganhar a bonificação (m)
+BONUS_POUSO_FATOR = 2.0     # Bpo = BONUS_POUSO_FATOR x EE
+GAMA_POUSO = 5.0            # Ângulo de descida (°)
+H_OBST_POUSO = h_decol      # Altura do obstáculo no pouso (m): confirme no regulamento
+K_TRANSICAO_POUSO = 0.1512  # Raio de transição: R = K x V_estol²
+# ATENÇÃO: o atrito é o que define a rolagem. Com rolamento puro (0.03, o da decolagem) uma aeronave
+# de ~16 m/s de estol precisa de mais de 400 m para parar; para alcançar 100 m é preciso freio
+# (atrito efetivo da ordem de 0.15 ou mais). Ajuste conforme a equipe pretende frear.
+MU_POUSO = 0.03             # Coeficiente de atrito na rolagem do pouso (rolamento + freio)
 
 # ============================================================
 # PERFIS DO AVIÃO
@@ -187,6 +209,12 @@ def valores_iniciais(variaveis):
     """Valor inicial de cada variável: ponto médio entre o limite inferior e o superior."""
     return {nome: (b['lower'] + b['upper']) / 2 for nome, b in variaveis.items()}
 
+
+# Saída do Individual que o otimizador maximiza (ver OBJETIVO_OTIMIZACAO)
+_OBJETIVOS = {"pvoo": "score", "pontuacao_final": "pontuacao_final"}
+if OBJETIVO_OTIMIZACAO not in _OBJETIVOS:
+    raise ValueError(f"OBJETIVO_OTIMIZACAO='{OBJETIVO_OTIMIZACAO}' inválido. Use um de {tuple(_OBJETIVOS)}.")
+OBJETIVO_SAIDA = _OBJETIVOS[OBJETIVO_OTIMIZACAO]
 
 DESIGN_VARIABLES = variaveis_design(AIRCRAFT_CONFIG)
 DEFAULT_VALUES = valores_iniciais(DESIGN_VARIABLES)

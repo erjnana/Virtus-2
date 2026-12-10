@@ -2,13 +2,16 @@ import avlwrapper as _avl
 from avlwrapper import *
 from prototype import *
 from variables import a_trim_max, a_trim_min, x_cg_p_max, x_cg_p_min
+from variables import (APRESENTACAO, VIDEOVOO, NR_DEFAULT, D_POUSO_MAX, BONUS_POUSO_FATOR,
+                       GAMA_POUSO, H_OBST_POUSO, K_TRANSICAO_POUSO, MU_POUSO)
 from performance import *
 from stability import *
+from performance import pouso_detalhado, bonus_pouso  # (já vêm do import * acima; explícito por clareza)
 import numpy as np
 import re
 import sys
 import traceback
-from competition_score import compute_competition_score
+from competition_score import compute_competition_score, MAX_WEIGHT
 
 
 def _checar_avlwrapper():
@@ -199,6 +202,11 @@ class Simulator():
         self.cp = 0
         self.stall_constraint = None
         self.competition_score = 0
+        # Pouso (bonificação na pontuação final; não entra no PVOO nem é restrição)
+        self.d_pouso = 999.0   # distância de pouso [m]; 999 = não calculada (falha na simulação)
+        self.ee = 0.0          # eficiência estrutural = carga paga / peso vazio
+        self.bonus_pouso = 0.0
+        self.pontuacao_final = 0.0
 
     ###########################################################################
     # MÉTODOS DE CHECAGEM DE ESTOL
@@ -382,6 +390,11 @@ class Simulator():
         print('Cnb=', round(self.cnb.get(0, 0.0), 4))
         print('Deflexão do profundor/elevon em alfa 0=', round(self.deflex.get(0, 0.0), 2), 'graus')
 
+        print('\n--------------Pontuação-----------------')
+        print('Distância de pouso=', round(self.d_pouso, 1), 'm (limite para a bonificação:', D_POUSO_MAX, 'm)')
+        print('EE=', round(self.ee, 3), '| Bonificação de pouso=', round(self.bonus_pouso, 3))
+        print('PVOO=', round(self.competition_score, 3), '| Pontuação final=', round(self.pontuacao_final, 3))
+
     ###########################################################################
     # MÉTODO PRINCIPAL DE PONTUAÇÃO
     ###########################################################################
@@ -443,6 +456,27 @@ class Simulator():
         except Exception as e:
             print("\n⚠️ Erro ao calcular a pontuação da competição:\n", e)
             self.competition_score = 0
+
+        # POUSO: bonificação de 2 x EE se parar antes de D_POUSO_MAX (vai para a pontuação final)
+        try:
+            pv = self.prototype.pv
+            carga_paga = max(0.0, min(self.cp, MAX_WEIGHT - pv))  # mesmo limite de 20 kg do PVOO
+            pouso = pouso_detalhado(
+                self.p, self.t, m=pv + carga_paga, s=self.prototype.s_ref,
+                clc=self.cl_ge[0], clmax=self.clmax, cdc=self.cd_ge[0], mu=MU_POUSO,
+                gama=GAMA_POUSO, h_obst=H_OBST_POUSO, k_tr=K_TRANSICAO_POUSO)
+            self.d_pouso = pouso["total"]
+            self.ee = carga_paga / pv
+            self.bonus_pouso = bonus_pouso(self.ee, self.d_pouso, D_POUSO_MAX, BONUS_POUSO_FATOR)
+            print(f"🛬 Pouso: estol {pouso['v_estol']:.2f} m/s | transição {pouso['d_tr']:.1f} m + "
+                  f"descida {pouso['d_desc']:.1f} m + rolagem {pouso['d_rol']:.1f} m = "
+                  f"{self.d_pouso:.1f} m | bonificação = {self.bonus_pouso:.2f}")
+        except Exception as e:
+            print('❌FALHA NO CÁLCULO DO POUSO')
+            relatar_erro('pouso', e)
+            self.d_pouso, self.ee, self.bonus_pouso = 999.0, 0.0, 0.0
+        self.pontuacao_final = (self.competition_score + APRESENTACAO + VIDEOVOO + NR_DEFAULT
+                                + self.bonus_pouso)
 
         # Penalidades
         a_trim_pen = 0

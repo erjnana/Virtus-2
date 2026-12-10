@@ -65,6 +65,10 @@ _OUTPUTS = {
     'low_cg': 0.0, 'x_cg_p': 0.0,
     # Carga propulsiva
     'cp': 0.0,
+    # Pouso e pontuação final (a bonificação de pouso não entra no PVOO, que continua em 'score')
+    'd_pouso': 999.0,
+    'bonus_pouso': 0.0,
+    'pontuacao_final': 0.0,
 }
 
 
@@ -161,4 +165,7 @@ class Individual(om.ExplicitComponent):
         outputs['low_cg'] = getattr(prototype, 'low_cg', 0.0)
         outputs['x_cg_p'] = getattr(prototype, 'x_cg_p', 0.0)
         outputs['cp'] = getattr(simulator, 'cp', 0.0)
+        outputs['d_pouso'] = getattr(simulator, 'd_pouso', 999.0)
+        outputs['bonus_pouso'] = getattr(simulator, 'bonus_pouso', 0.0)
+        outputs['pontuacao_final'] = getattr(simulator, 'pontuacao_final', 0.0)
         outputs['eh_z_const'] = getattr(prototype, 'eh_z_const', 0.0)

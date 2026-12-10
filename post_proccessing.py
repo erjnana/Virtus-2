@@ -72,6 +72,14 @@ def valor(case, nome):
     return float(case.outputs[nome][0])
 
 
+def valor_ou_none(case, nome):
+    """Como valor(), mas devolve None para saídas que não existem em .db antigos."""
+    try:
+        return valor(case, nome)
+    except Exception:
+        return None
+
+
 # Ativa o redirecionamento; try/finally garante que o stdout seja restaurado
 sys.stdout = Logger(log_path)
 try:
@@ -132,7 +140,13 @@ try:
             print(' Variaveis de design: (', variaveis, ')', sep='')
 
             print('\n Objetivos\n',
-                  ' Pontuação da competição =', valor(case, 'individual_scorer.score'))
+                  ' Pontuação de voo (PVOO) =', valor(case, 'individual_scorer.score'))
+            for rotulo, chave in (('Bonificação de pouso', 'bonus_pouso'),
+                                  ('Distância de pouso [m]', 'd_pouso'),
+                                  ('Pontuação final', 'pontuacao_final')):
+                v = valor_ou_none(case, f'individual_scorer.{chave}')
+                if v is not None:  # .db anteriores ao cálculo de pouso não têm essas saídas
+                    print(f'  {rotulo} =', v)
 
             restricoes = [('Gap do CG', 'low_cg'), ('AR', 'ar'), ('CG em', 'x_cg_p'),
                           ('Angulo de trimagem', 'a_trim'), ('Margem Estatica', 'me')]

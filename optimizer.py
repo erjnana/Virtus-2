@@ -46,6 +46,9 @@ def print_log_header():
     for escolha in ESCOLHAS:
         print(f"Perfil - {escolha.label}:", escolha.instrucao)
 
+    print("\n\n=== Objetivo da otimização:", OBJETIVO_OTIMIZACAO, "===",
+          "\nBonificação de pouso: Bpo =", BONUS_POUSO_FATOR, "x EE se parar antes de", D_POUSO_MAX, "m",
+          "(atrito de pouso mu =", MU_POUSO, ") - entra só na pontuação final, não é restrição")
     print("\n\n=== Variáveis de design: valor inicial e limites ====\n")
     print(f"{'variável':<10}{'inicial':>12}{'mínimo':>12}{'máximo':>12}")
     for name, bounds in DESIGN_VARIABLES.items():
@@ -137,11 +140,12 @@ for var_name, bounds in DESIGN_VARIABLES.items():
 # =========================
 # FUNÇÃO OBJETIVO
 # =========================
-# Maximizar o score. OpenMDAO sempre minimiza, então minimizamos -score.
+# Maximizar a pontuação (OBJETIVO_OTIMIZACAO no variables.py: só o PVOO, ou a pontuação final com a
+# bonificação de pouso). OpenMDAO sempre minimiza, então minimizamos o negativo.
 prob.model.add_subsystem(
     'score_passthrough',
     om.ExecComp('neg_score = -score'),
-    promotes_inputs=[('score', 'individual_scorer.score')],
+    promotes_inputs=[('score', f'individual_scorer.{OBJETIVO_SAIDA}')],
     promotes_outputs=['neg_score']
 )
 prob.model.add_objective('neg_score')
